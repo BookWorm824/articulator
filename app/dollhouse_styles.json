@@ -1,0 +1,263 @@
+{
+  "_about": "Dollhouse looks written by ChatGPT (art director) on 21 November 2026 from research/dollhouse-styles.md and research/furniture-styles.md (research/rich-looks-chatgpt.json holds its full answer, furniture included). Edit by hand if you like.",
+  "styles": [
+    {
+      "id": "hearthstone_storybook_cottage",
+      "name": "Hearthstone Storybook Cottage",
+      "for": "Families printing a cosy bestseller-scale home for 7.5 cm animal figures",
+      "why": "A large steep roof, half-timbering, stone base and flower boxes create the familiar storybook silhouette buyers love. Four visible depth levels—render, raised beams, chunky casings and boxes, then deep eaves—produce strong shadows. Cream repeats on walls and window frames, chestnut repeats on beams and floors, and terracotta repeats on the roof, door and shutters.",
+      "walls": {
+        "name": "Warm Cream",
+        "hex": "#E8D9B9"
+      },
+      "accent": {
+        "name": "Chestnut Brown",
+        "hex": "#654536"
+      },
+      "trim": {
+        "name": "Warm Cream",
+        "hex": "#E8D9B9"
+      },
+      "roof": {
+        "name": "Muted Terracotta",
+        "hex": "#A9573F"
+      },
+      "floor": {
+        "name": "Chestnut Brown",
+        "hex": "#654536"
+      },
+      "outside": "half_timber",
+      "floor_texture": "planks",
+      "windows": "six",
+      "window_head": "flat_lintel",
+      "shutters": "plank",
+      "window_boxes": true,
+      "door": "arched",
+      "door_leaf": "plank",
+      "door_canopy": "gabled",
+      "roof_shape": "steep_pointed",
+      "roof_overhang": "deep",
+      "shingles": "scalloped_rows",
+      "chimney": "one",
+      "column_variety": "alternate_heights",
+      "corner_boards": true,
+      "plinth": "stone",
+      "attic_window": "heart"
+    },
+    {
+      "id": "sunbeam_toddler_playhouse",
+      "name": "Sunbeam Toddler Playhouse",
+      "for": "Parents and market shoppers wanting a cheerful, sturdy first dollhouse for toddlers",
+      "why": "Short, friendly proportions, cloud-soft furniture and oversized openings make this playful without using harsh primary colours. Clapboard, projecting corner boards, thick window surrounds and boxes sit beneath medium eaves for four shadow depths. Butter yellow repeats on walls and bedding, white repeats on trim and furniture, and mint repeats on the roof, door and shutters.",
+      "walls": {
+        "name": "Soft Butter Yellow",
+        "hex": "#E7C96B"
+      },
+      "accent": {
+        "name": "Pastel Mint",
+        "hex": "#83B9A4"
+      },
+      "trim": {
+        "name": "Soft White",
+        "hex": "#F1EDE2"
+      },
+      "roof": {
+        "name": "Pastel Mint",
+        "hex": "#83B9A4"
+      },
+      "floor": {
+        "name": "Soft Butter Yellow",
+        "hex": "#E7C96B"
+      },
+      "outside": "clapboard",
+      "floor_texture": "tiles",
+      "windows": "cross",
+      "window_head": "pediment",
+      "shutters": "louvred",
+      "window_boxes": true,
+      "door": "arched",
+      "door_leaf": "panelled",
+      "door_canopy": "curved",
+      "roof_shape": "low_pointed",
+      "roof_overhang": "medium",
+      "shingles": "square_rows",
+      "chimney": "one",
+      "column_variety": "alternate_colours",
+      "corner_boards": true,
+      "plinth": "plain",
+      "attic_window": "star"
+    },
+    {
+      "id": "driftwood_terrace_house",
+      "name": "Driftwood Terrace House",
+      "for": "Design-conscious buyers seeking a coastal contemporary dollhouse that suits modern interiors",
+      "why": "Offset flat-roof blocks, smooth render and a slatted accent zone give this terrace house an architectural silhouette. Recessed wall planes, deep window frames, projecting sills and crisp roof slabs create shadow without fussy ornament. Sand repeats on walls and trim, blue-grey repeats on accent blocks and floors, and charcoal repeats on roof edges, doors and window frames.",
+      "walls": {
+        "name": "Warm Sand",
+        "hex": "#D8C9AB"
+      },
+      "accent": {
+        "name": "Coastal Blue Grey",
+        "hex": "#6F8990"
+      },
+      "trim": {
+        "name": "Warm Sand",
+        "hex": "#D8C9AB"
+      },
+      "roof": {
+        "name": "Charcoal Grey",
+        "hex": "#3F4445"
+      },
+      "floor": {
+        "name": "Coastal Blue Grey",
+        "hex": "#6F8990"
+      },
+      "outside": "smooth_render",
+      "floor_texture": "tiles",
+      "windows": "tall2",
+      "window_head": "none",
+      "shutters": "none",
+      "window_boxes": true,
+      "door": "square",
+      "door_leaf": "plain",
+      "door_canopy": "flat",
+      "roof_shape": "mixed_heights",
+      "roof_overhang": "medium",
+      "shingles": "none",
+      "chimney": "none",
+      "column_variety": "alternate_heights",
+      "corner_boards": false,
+      "plinth": "plain",
+      "attic_window": "none"
+    },
+    {
+      "id": "plumrose_victorian_townhouse",
+      "name": "Plumrose Victorian Townhouse",
+      "for": "Adult collectors and premium miniature buyers who enjoy ornate period rooms",
+      "why": "A tall narrow façade, steep varied gables, arched windows and stone base give collectors a display-worthy silhouette. Brick, raised belt courses, moulded window hoods and deep eaves form four distinct shadow layers. Muted mauve repeats on walls and furniture, cream repeats on trim and window details, and deep plum repeats on the roof, door and shutters.",
+      "walls": {
+        "name": "Dusty Mauve",
+        "hex": "#9B7482"
+      },
+      "accent": {
+        "name": "Deep Plum",
+        "hex": "#573B50"
+      },
+      "trim": {
+        "name": "Ivory Cream",
+        "hex": "#E7D8BA"
+      },
+      "roof": {
+        "name": "Deep Plum",
+        "hex": "#573B50"
+      },
+      "floor": {
+        "name": "Dusty Mauve",
+        "hex": "#9B7482"
+      },
+      "outside": "brick",
+      "floor_texture": "planks",
+      "windows": "arched",
+      "window_head": "arch_keystone",
+      "shutters": "louvred",
+      "window_boxes": true,
+      "door": "square",
+      "door_leaf": "panelled",
+      "door_canopy": "gabled",
+      "roof_shape": "mixed_heights",
+      "roof_overhang": "deep",
+      "shingles": "scalloped_rows",
+      "chimney": "two",
+      "column_variety": "alternate_heights",
+      "corner_boards": true,
+      "plinth": "stone",
+      "attic_window": "arched"
+    },
+    {
+      "id": "quiet_birch_japandi_house",
+      "name": "Quiet Birch Japandi House",
+      "for": "Minimalist shoppers wanting a calm Scandinavian-Japanese home with soft contemporary furniture",
+      "why": "A low wide form, deep eaves, vertical boards and large framed windows feel serene but substantial. Board faces, bold inset frames, projecting sills and the heavy roof edge provide four restrained depth changes. Off-white repeats on wall panels and trim, charcoal repeats on roof and structural accents, and birch repeats on floors, the entry deck and door.",
+      "walls": {
+        "name": "Soft Off White",
+        "hex": "#E7E2D3"
+      },
+      "accent": {
+        "name": "Charcoal Brown",
+        "hex": "#49443D"
+      },
+      "trim": {
+        "name": "Soft Off White",
+        "hex": "#E7E2D3"
+      },
+      "roof": {
+        "name": "Charcoal Brown",
+        "hex": "#49443D"
+      },
+      "floor": {
+        "name": "Natural Birch",
+        "hex": "#C9A978"
+      },
+      "outside": "board_and_batten",
+      "floor_texture": "planks",
+      "windows": "tall2",
+      "window_head": "flat_lintel",
+      "shutters": "none",
+      "window_boxes": false,
+      "door": "square",
+      "door_leaf": "plain",
+      "door_canopy": "flat",
+      "roof_shape": "low_pointed",
+      "roof_overhang": "deep",
+      "shingles": "flat_tiles",
+      "chimney": "one",
+      "column_variety": "alternate_heights",
+      "corner_boards": true,
+      "plinth": "stone",
+      "attic_window": "round"
+    },
+    {
+      "id": "mossbell_fairy_cottage",
+      "name": "Mossbell Fairy Cottage",
+      "for": "Gift buyers, fantasy collectors and children who want an imaginative woodland hideaway",
+      "why": "Mixed crooked peaks, bark-like boards, round windows and leaf-filled boxes make this cottage feel grown from the forest. Textured walls, chunky round frames, projecting boxes and deep uneven eaves build four strong shadow levels. Mushroom cream repeats on walls and trim, moss green repeats on accents and floors, and russet brown repeats on roofs, doors and shutters.",
+      "walls": {
+        "name": "Mushroom Cream",
+        "hex": "#D8CBAE"
+      },
+      "accent": {
+        "name": "Moss Green",
+        "hex": "#667651"
+      },
+      "trim": {
+        "name": "Mushroom Cream",
+        "hex": "#D8CBAE"
+      },
+      "roof": {
+        "name": "Russet Brown",
+        "hex": "#7B4935"
+      },
+      "floor": {
+        "name": "Moss Green",
+        "hex": "#667651"
+      },
+      "outside": "board_and_batten",
+      "floor_texture": "planks",
+      "windows": "round",
+      "window_head": "none",
+      "shutters": "plank",
+      "window_boxes": true,
+      "door": "arched",
+      "door_leaf": "panelled",
+      "door_canopy": "curved",
+      "roof_shape": "mixed_heights",
+      "roof_overhang": "deep",
+      "shingles": "scalloped_rows",
+      "chimney": "one",
+      "column_variety": "alternate_heights",
+      "corner_boards": true,
+      "plinth": "stone",
+      "attic_window": "round"
+    }
+  ]
+}

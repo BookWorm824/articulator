@@ -1,0 +1,425 @@
+{
+ "big_pendant": {
+  "audience": "Adult sports fans, tailgaters and game-day collectors who want a bold, oversized statement pendant in original team-inspired colours.",
+  "looks": [
+   {
+    "id": "fierce_and_deep",
+    "name": "Fierce and deep",
+    "for": "sports fans, animal mascots",
+    "prompt": "Straight-on front view of one complete head, centred alone on a plain white background, with no body, neck, chain or bail. Show a finished matte multicolour 3D print designed at about 15 cm tall. Make the head very deep, chunky and strongly sculpted, with an intense stare, heavy brow and open snarling mouth. Carve fur, mane, hair or feathers into broad, deep flowing grooves; use thick solid horns or beard shapes if present. Paint distinct areas in 3 or 4 bold team-style colours. Use soft light to reveal depth. Avoid outlines, thin whiskers, loose strands, text, logos, metallic shine and flat badge shapes."
+   },
+   {
+    "id": "bold_caricature",
+    "name": "Bold caricature",
+    "for": "character mascots, playful fans",
+    "prompt": "Show one whole head only, viewed exactly from the front and centred on a clean white background, without shoulders, body, chain or bail. Render it as a premium finished matte multicolour 3D print, intended to stand about 15 cm tall. Use exaggerated sculpted volume: oversized brow, broad nose, puffy moustache, chunky cheeks and a thick solid beard or hair mass. Cut all hair into wide, deep grooves with no fine strands. Give it lively cartoon eyes and a confident grumpy grin. Colour separate areas with 3 or 4 rich contrasting colours. Use soft depth-revealing light. Avoid outlines, text, logos, thin details, gloss, metal effects and flat logo styling."
+   },
+   {
+    "id": "calm_and_proud",
+    "name": "Calm and proud",
+    "for": "style-conscious fans, gift buyers",
+    "prompt": "Create one complete head, straight from the front, whole and precisely centred by itself on a plain white background. Include no body, neck, chain or bail. Present it as a refined finished matte multicolour 3D print made for an approximately 15 cm pendant. Use deep rounded facial planes, balanced symmetry and realistic sculpted volume, with calm focused eyes and a closed-mouth, proud expression. Form fur, mane, hair or feathers from broad clean sections cut with wide deep grooves; any horns or beard must be thick solid forms. Use 2 to 4 sophisticated colours painted by area and soft light. Avoid outlines, thin whiskers, loose strands, text, logos, shine and flat shapes."
+   },
+   {
+    "id": "beast_mode",
+    "name": "Beast Mode",
+    "for": "teens and school spirit",
+    "prompt": "Show one original mascot head only, straight from the front, whole and centred on a plain white background. Render it as a premium finished multicolour 3D print about 15 cm tall, with chunky rounded forms, a broad face, powerful jaw, lowered brows, narrow eyes and a bold snarl. Use deep grooves to separate raised parts and 4 solid colours: dark navy, electric blue, white and bright orange. Use soft light to reveal depth. No body, chain, outlines, text, logos, gradients, realistic fur, thin whiskers, separate hair strands, horns or fine detail."
+   },
+   {
+    "id": "metallic_cool",
+    "name": "Metallic Cool",
+    "for": "streetwear-loving teens",
+    "prompt": "Create one original head only, viewed perfectly straight on, fully visible and centred against a plain white background. Make it look like a polished, premium multicolour 3D print about 15 cm tall. Build the face from smooth chunky rounded plates, deep recessed grooves and a strong geometric crown or mane shape, with a calm, confident stare and slight smirk. Use 3 solid colours: metallic-looking gold, black and deep red. Soft studio light should show the relief. Avoid a body, chain, bail, outlines, text, logos, gems, gradients, thin strands, whiskers, horns and tiny details."
+   },
+   {
+    "id": "neon_menace",
+    "name": "Neon Menace",
+    "for": "gamers and bold personalities",
+    "prompt": "Present one original mascot head only, facing directly forward, complete and centred on a clean plain white background. Render a finished premium multicolour 3D print about 15 cm tall, using oversized rounded cheek forms, a compact muzzle, large swept-back solid shapes and deep grooves between every colour section. Give it wide intense eyes, sharply lowered brows and a mischievous toothy grin. Use 4 solid colours: vivid lime, purple, black and white, with soft lighting that clearly shows depth. No body, chain, outlines, words, logos, gradients, thin whiskers, individual hair strands, horns or intricate texture."
+   }
+  ]
+ },
+ "picture_puzzle": {
+  "audience": "Parents, grandparents, and baby-shower or birthday gift-givers buy it for toddlers as a personalised, screen-free learning toy and keepsake.",
+  "looks": [
+   {
+    "id": "cute_and_soft",
+    "name": "Cute and soft",
+    "for": "first birthdays, nurseries, gentle gifts",
+    "prompt": "Show one whole subject, large and centred, facing forward or in a clear side view on a plain white background. Use chubby, rounded shapes that will be easy for small hands to recognise. Put a thick dark brown outline around every part. Fill the design with exactly five flat colours: sage green, dusty pink, warm mustard, powder blue and soft terracotta. Keep the expression calm, sweet and friendly, with only bold simple features. Make it polished and nursery-ready. Avoid shading, gradients, texture, patterns, thin lines, tiny details, sharp points and busy scenery."
+   },
+   {
+    "id": "natural_and_calm",
+    "name": "Natural and calm",
+    "for": "Montessori homes, realistic themes",
+    "prompt": "Draw one whole subject, large and centred, in a clear side or front view on a plain white background. Keep its real-world proportions recognisable, simplified into broad, sturdy shapes with no fragile projections. Surround every separate part with a thick charcoal outline. Use four or five flat natural colours chosen from walnut brown, warm cream, olive green, ochre and muted rust. Give it a peaceful, neutral expression rather than a cartoon grin. The result should feel refined, earthy and educational. Avoid shading, gradients, watercolour effects, wood texture, thin lines, tiny features, clutter and background objects."
+   },
+   {
+    "id": "bold_and_bright",
+    "name": "Bold and bright",
+    "for": "colour learning, energetic toddlers",
+    "prompt": "Show one complete subject filling most of the picture, centred in a straight-on or simple side view against a plain white background. Build it from big, rounded, easy-to-separate shapes, each enclosed by a thick near-black outline. Use exactly five strong flat colours: red, sunny yellow, royal blue, grass green and warm orange. Add a cheerful, confident expression with large simple eyes and a broad readable mouth when appropriate. Keep the finish crisp, balanced and premium. Avoid shading, gradients, neon colour, thin limbs, tiny marks, fussy decoration, muddy colours, complex poses and all background scenery."
+   },
+   {
+    "id": "modern_and_warm",
+    "name": "Modern and warm",
+    "for": "stylish family gifts, keepsakes",
+    "prompt": "Place one whole subject upright and centred, shown in a clean front or side view on a plain white background. Simplify it into smooth geometric shapes with generously rounded corners and a thick deep-navy outline around every part. Use four flat, carefully coordinated colours: deep teal, clay orange, golden ochre and warm cream. Keep details sparse but distinctive, with a gentle curious expression and balanced symmetry where suitable. Aim for a modern picture-book feeling that looks considered and durable. Avoid shading, gradients, patterns, outlines inside colour areas, thin lines, tiny pieces, sharp tips, background objects and decorative clutter."
+   }
+  ]
+ },
+ "picture_charm": {
+  "audience": "Gift buyers, couples, pet owners, families, and students buy these as personalized keepsakes, memorials, and bag or school-spirit charms.",
+  "looks": [
+   {
+    "id": "cute_mini_me",
+    "name": "Cute mini-me",
+    "for": "couples, families, pet lovers",
+    "prompt": "Show one whole, centered subject as a cheerful big-head, small-body cartoon, facing mostly forward with a warm smile and simple round eyes. Build it from broad, softly rounded shapes with a strong, smooth outer silhouette and no thin sticking-out parts. Use exactly 4 flat colours: one main colour, two clothing or feature colours, and a very dark outline. Keep every feature at least about 1 mm wide when printed 4 to 6 cm across. No shading, gradients, texture, tiny accessories, loose hair strands, whiskers, or background objects. Plain white background."
+   },
+   {
+    "id": "enamel_pin",
+    "name": "Enamel pin",
+    "for": "children’s art, pets, everyday gifts",
+    "prompt": "Turn it into one whole, centered enamel-pin-style picture with a confident front or three-quarter view. Use chunky simplified shapes separated by thick, even dark outlines, with a clean rounded outer edge that will cut as one solid piece. Choose 3 bold flat colours plus the outline, using strong contrast and polished colour blocking. Preserve only the most recognizable features; make every line and colour area at least about 1 mm wide at 4 to 6 cm. Avoid shading, gradients, realistic texture, fine fur, tiny text, narrow gaps, thin projections, and scattered details. Plain white background."
+   },
+   {
+    "id": "pastel_keepsake",
+    "name": "Pastel keepsake",
+    "for": "friends, couples, cute bag charms",
+    "prompt": "Place the whole subject inside one chunky heart-shaped or rounded keepsake frame, centered and facing forward. Make the frame and subject read as a single solid silhouette with broad curves and no thin sticking-out pieces. Use 4 flat colours: soft pink, lilac, mint, and warm cream, with one darker colour replacing a pastel where facial features need contrast. Keep the expression gentle and happy and the detail very simple. All lines and separate areas must be at least about 1 mm wide at 4 to 6 cm. Avoid gradients, shadows, gloss, tiny decorations, fine hair, and background scenery. Plain white background."
+   },
+   {
+    "id": "bold_spirit",
+    "name": "Bold spirit",
+    "for": "students, teams, celebrations",
+    "prompt": "Make one whole, centered badge-like picture with an energetic front-facing pose and a proud, upbeat expression. Simplify it into large angular colour blocks, a thick dark outer outline, and a compact silhouette suitable for a durable charm. Use exactly 4 flat colours: two strong coordinated colours, white, and deep navy or black. Let bold shapes create excitement while keeping every line, gap, and feature at least about 1 mm wide when printed 4 to 6 cm across. Avoid small lettering, logos, thin limbs or points, busy patterns, shading, gradients, realistic texture, and extra objects. Use a completely plain white background."
+   }
+  ]
+ },
+ "cookie_cutter": {
+  "audience": "Home bakers, parents, gift-givers, and small baking businesses buy these for seasonal treats, personalised gifts, children’s drawings, pets, faces, names, and logos.",
+  "looks": [
+   {
+    "id": "cute_and_festive",
+    "name": "Cute and festive",
+    "for": "families and seasonal gifts",
+    "prompt": "Show a straight-on, centred design with a plump, friendly silhouette and softly rounded corners. Use thick, smooth, even black lines only on a plain white background, with no colour, grey, shading, texture, or fill. Make one continuous closed outer outline. Add only three to five bold inside lines for a cheerful face and simple decorative details, keeping every line and gap at least about 3 mm wide when the design is 8 cm across. Keep the expression warm and playful. Avoid tiny dots, loose islands, thin limbs, sharp points, lettering, clutter, and intricate patterns."
+   },
+   {
+    "id": "clean_and_personal",
+    "name": "Clean and personal",
+    "for": "names, drawings, pets and logos",
+    "prompt": "Create a clean, straight-on outline centred with generous white space, as if carefully redrawn from a simple colouring page. Use one closed outer contour in thick, even black line, plus only a few bold single-weight interior lines for the most recognisable features. Use plain white with no colour, fill, grey, shadows, hatching, or texture. Keep all features connected where practical, and leave at least about 3 mm between lines at 8 cm overall width. Aim for calm, faithful, uncluttered character. Avoid tiny text, loose dots, hair strands, fur marks, narrow gaps, double outlines, and photographic detail."
+   },
+   {
+    "id": "nordic_folk",
+    "name": "Nordic folk",
+    "for": "stylish gifts and nature themes",
+    "prompt": "Use a balanced, straight-on composition with a broad rounded silhouette and simple mirrored folk decoration. Draw one continuous closed outer outline using a thick, smooth, even black line on pure white. Inside, add only two to four bold curved motifs, such as a heart, leaf, arch, or simple facial mark, with no colour or fill. Keep every line sturdy and every gap at least about 3 mm when the whole design is 8 cm across. The mood should feel warm, handmade, and refined. Avoid tiny flowers, detached marks, lace-like detail, sharp tips, thin necks, shading, texture, borders, and crowded ornament."
+   },
+   {
+    "id": "bold_and_modern",
+    "name": "Bold and modern",
+    "for": "paint-your-own treats and small bakeries",
+    "prompt": "Frame the design straight-on and centred, using a strong geometric silhouette with smooth curves, broad corners, and clear negative space. Draw one closed outer outline in thick, even black line on a plain white background. Add no more than three bold interior strokes to suggest the essential details, keeping lines and spaces at least about 3 mm apart at 8 cm overall width. Use black and white only, with no fill, shading, gradients, or texture. Keep the feeling confident, polished, and easy to decorate. Avoid loose islands, tiny lettering, thin parallel lines, narrow projections, intricate logos, perspective, and realistic surface detail."
+   }
+  ]
+ },
+ "drawn_cutter": {
+  "audience": "Parents, gift-givers, home bakers, and clay makers buy it to turn a child’s drawing, pet, portrait, logo, or special motif into a practical keepsake.",
+  "looks": [
+   {
+    "id": "clean_and_simple",
+    "name": "Clean and simple",
+    "for": "children’s drawings, logos, keepsakes",
+    "prompt": "Show a single large design, centred and viewed straight on, with generous white space around it. Simplify the shape into one smooth, closed outer outline and only three to six essential inner marks. Use thick, even black lines on a plain white background: no colour, fill, grey, shading, texture or shadows. Keep curves friendly and proportions recognisable, like a polished colouring-book drawing. Make every feature bold and widely spaced for a 5–8 cm cutter. Avoid thin strokes, tiny details, loose dots, separate islands, text, hatching, clutter and overlapping lines."
+   },
+   {
+    "id": "cute_and_cheerful",
+    "name": "Cute and cheerful",
+    "for": "family baking, parties, young children",
+    "prompt": "Create one centred, front-facing design with a plump, rounded silhouette and a warm, cheerful expression. Use one continuous closed outer outline, plus only a few bold inner lines for the face and key features. Draw entirely with thick, even black lines on plain white; use no colour, fill, shading, grey, texture or shadows. Keep the design balanced, soft and easy to recognise at 5–8 cm. Make inner marks large and clearly separated. Avoid sharp points, thin limbs, loose dots, tiny decorations, crowded features, separate pieces, intricate patterns, text and fussy cartoon detail."
+   },
+   {
+    "id": "simple_folk",
+    "name": "Simple folk",
+    "for": "clay makers, rustic gifts, seasonal sets",
+    "prompt": "Arrange one upright, symmetrical design in a calm handmade folk style, viewed straight on and filling most of the frame. Build it from broad curves, sturdy rounded points and a single closed outer outline. Add only a few thick, evenly spaced inner lines suggesting simple leaves, petals or decorative rhythm. Everything must be thick, even black linework on a plain white background, with no colour, fill, grey, shading, texture or shadow. Keep it clear at 5–8 cm. Avoid delicate flourishes, thin stems, tiny gaps, loose elements, dense patterns, crosshatching, text and sharp narrow tips."
+   },
+   {
+    "id": "true_to_life",
+    "name": "True to life",
+    "for": "pets, portraits, meaningful mementos",
+    "prompt": "Show one recognisable design from the clearest straight-on or side view, centred and isolated. Keep natural proportions, but reduce the image to one smooth, closed outer outline and only a few bold inner lines for the most distinctive features. Use thick, even black lines on pure white, with no colour, fill, grey, shading, texture, fur strokes or shadows. Preserve a calm, genuine mood rather than a cartoon expression. Make all details broad and widely spaced for a 5–8 cm stamp. Avoid thin hair, whiskers, tiny facial marks, loose dots, separate islands, busy contours, background scenery and text."
+   }
+  ]
+ },
+ "lithophane": {
+  "audience": "People buy it as a heartfelt memorial, pet keepsake, wedding or anniversary gift, family portrait, or personalized present for parents and grandparents.",
+  "looks": [
+   {
+    "id": "gentle_remembrance",
+    "name": "Gentle remembrance",
+    "for": "memorials, pet loss, sympathy gifts",
+    "prompt": "Create a photo-realistic close portrait with the main subject large, centered, and filling almost the entire frame. Use a straight-on or slight three-quarter view, sharp eyes, crisp features, and a peaceful, affectionate expression. Work in grayscale only, with soft front lighting, bright highlights, clear mid-greys, and deep but open shadows for strong light-to-dark contrast. Keep the background plain, softly blurred, and pale. Preserve natural fine detail without clutter. No text, borders, symbols, harsh shadows, crushed blacks, tiny figures, blur, or distracting objects."
+   },
+   {
+    "id": "warm_celebration",
+    "name": "Warm celebration",
+    "for": "couples, weddings, anniversaries, family",
+    "prompt": "Create a polished photo-realistic portrait with one or two people shown close together from the chest up, filling most of the frame. Use a gentle three-quarter view, natural smiles, sharp faces, and clean edges. Choose four restrained colours—warm cream, soft gold, muted brown, and charcoal—with luminous highlights and distinctly darker shadows so the image remains clear when converted into thickness. Add a simple out-of-focus glow behind them, with no recognizable setting. Keep detail refined and expressions joyful. Avoid text, busy rooms, props, patterned clothing, heavy filters, deep facial shadows, blur, and distant figures."
+   },
+   {
+    "id": "bold_and_natural",
+    "name": "Bold and natural",
+    "for": "pets, outdoor memories, gifts for Dad",
+    "prompt": "Create a dramatic photo-realistic close-up from a slightly low or eye-level view, with the subject occupying at least three quarters of the frame. Use crisp contours, sharply focused eyes or defining features, and confident natural posture. Limit the palette to five earthy colours: ivory, sand, warm brown, forest grey, and near-black. Use directional light to produce strong separation between bright and dark areas while keeping important shadow detail visible. Place a simple softly blurred outdoor background behind the subject. Avoid text, logos, clutter, tiny scenery, dense foliage, flat lighting, solid black areas, motion blur, and exaggerated effects."
+   }
+  ]
+ },
+ "lampshade": {
+  "audience": "People buying heartfelt memorial, pet, wedding, anniversary, and family keepsake gifts.",
+  "looks": [
+   {
+    "id": "soft_remembrance",
+    "name": "Soft remembrance",
+    "for": "memorials, parents, grandparents",
+    "prompt": "Create a photo-realistic, wide horizontal portrait with one or two faces filling most of the frame. Use a close, eye-level view, gentle front lighting, smooth natural skin, sharp eyes, and a calm, loving expression. Keep a full range of bright whites, middle greys, and deep shadows with strong but flattering contrast. Use muted cream, warm grey, and soft brown, with very fine detail only on the face. Add a simple softly blurred background. No text, borders, halos, busy scenery, harsh facial shadows, tiny figures, or large empty areas."
+   },
+   {
+    "id": "warm_and_joyful",
+    "name": "Warm and joyful",
+    "for": "couples, weddings, anniversaries",
+    "prompt": "Make a wide, photo-realistic picture with the figures large and closely framed from the shoulders up. Show a natural candid pose, warm smiles, clear eyes, and soft golden side light that separates the profiles from the background. Use four restrained colours: ivory, honey gold, warm brown, and charcoal, with crisp light-dark contrast and realistic fine detail. Keep the composition balanced so both outer edges can meet when wrapped. Use a plain glowing background with a gentle shadow gradient. Avoid text, props, patterned clothing, crowded rooms, extreme darkness, blown highlights, filters, or distant full-body figures."
+   },
+   {
+    "id": "bright_pet_portrait",
+    "name": "Bright pet portrait",
+    "for": "pet lovers, pet memorials",
+    "prompt": "Create a wide, photo-realistic close-up with the head and upper chest taking up most of the picture. Use a slightly low, straight-on view, bright catchlights in the eyes, clearly separated fur shapes, and an alert, affectionate expression. Light from the front and one side to create strong highlights, rich middle tones, and clean dark shadows. Limit colour to natural cream, tan, soft grey, and deep charcoal. Place it against a simple pale blurred background. Avoid text, collars with lettering, dark fur disappearing into darkness, busy floors, tiny hairs, clutter, harsh flash, cropped ears, or small distant poses."
+   },
+   {
+    "id": "dramatic_outdoors",
+    "name": "Dramatic outdoors",
+    "for": "families, outdoor memories, gifts for Dad",
+    "prompt": "Produce a wide, cinematic, photo-realistic scene with the main figure large in the foreground, seen from a clear three-quarter view. Use bold rim light, deep shaped shadows, crisp edges, and a confident or peaceful expression. Choose four natural colours: pale sky blue, warm amber, forest grey-green, and near-black, while preserving strong light-dark contrast for glowing detail. Reduce the setting to one broad horizon, softly blurred landforms, and a clean sky. Keep detail highest on the face and hands. Avoid text, logos, crowds, tangled branches, busy scenery, heavy fog, tiny figures, flat lighting, or solid black areas."
+   }
+  ]
+ },
+ "ball_lamp": {
+  "audience": "Sports parents, relatives, players, coaches and fans buy it for senior night, team celebrations, birthdays and kids’ rooms.",
+  "looks": [
+   {
+    "id": "game_day_hero",
+    "name": "Game day hero",
+    "for": "players, senior night, proud parents",
+    "prompt": "Create a photo-realistic action portrait from a slightly low front view, with one figure large, centred and nearly filling the frame. Show a powerful, easy-to-read pose, sharp face and clear uniform number if visible. Use crisp edges, controlled motion and a grayscale palette of six strong tones, from bright white highlights to deep charcoal shadows. Keep the mood confident and energetic. Use a plain near-black background with a soft halo behind the figure. Avoid extra people, clutter, tiny lettering, logos, thin details, muddy shadows and large empty areas."
+   },
+   {
+    "id": "proud_portrait",
+    "name": "Proud portrait",
+    "for": "young players, captains, coach gifts",
+    "prompt": "Create a photo-realistic waist-up portrait viewed straight on, with one person large and centred. Use soft frontal light for a natural face, bright eyes and a calm, proud expression. Arrange the clothing and pose as broad, simple shapes with clean edges. Use seven balanced grayscale tones, strong separation between the face, clothing and background, and gentle highlights around the head and shoulders. Place everything against a plain dark grey background with a subtle vignette. Avoid harsh facial shadows, busy scenery, small text, real logos, props covering the face, blur and overly fine detail."
+   },
+   {
+    "id": "victory_moment",
+    "name": "Victory moment",
+    "for": "graduates, teams, celebration gifts",
+    "prompt": "Create a photo-realistic full-body celebration image from a low, dramatic viewpoint. Keep one figure large and centred, with an open, triumphant pose and a joyful or determined expression that remains readable at a glance. Use bold triangular shapes in the arms and legs, crisp contours and a high-contrast palette of five grayscale tones. Add a broad white rim light against a plain black background, with only a faint ground shadow. Avoid crowds, stadium detail, confetti, small text, brand marks, intricate patterns, deep black areas on the face and overlapping objects."
+   },
+   {
+    "id": "classic_spotlight",
+    "name": "Classic spotlight",
+    "for": "fans, bedrooms, timeless gifts",
+    "prompt": "Create a polished photo-realistic close-up from a three-quarter view, with the head and upper shoulders large and centred. Use one strong side light and a softer front fill so facial features stay clear while the outline feels dramatic. Limit the image to six grayscale tones with luminous whites, silver midtones and rich charcoal. Keep shapes smooth, detail refined and the expression focused and composed. Use a plain dark background with a single soft circular glow behind the head. Avoid small text, logos, busy textures, crushed shadows, extreme contrast across the face, stray objects and distant framing."
+   }
+  ]
+ },
+ "engrave_prep": {
+  "audience": "People buying premium memorials, pet keepsakes, wedding or anniversary gifts, family portraits, and rustic gifts for outdoor-loving dads.",
+  "looks": [
+   {
+    "id": "timeless_portrait",
+    "name": "Timeless portrait",
+    "for": "memorials, couples, family gifts",
+    "prompt": "Create a premium photo-realistic portrait in a close, eye-level view, with one or two subjects filling most of the frame and every important feature sharp. Use soft front lighting, strong but natural contrast, and a grayscale palette with a full range from bright white to deep black. Keep fine detail in faces, hair, and clothing, with a calm, warm expression. Use a plain, softly blurred light background. Leave a narrow clear margin and one clean, unbroken outer cut contour around the composition. No text, frames, clutter, filters, harsh shadows, or large solid dark areas."
+   },
+   {
+    "id": "rustic_outdoors",
+    "name": "Rustic outdoors",
+    "for": "hunting, fishing, cabin gifts",
+    "prompt": "Make a photo-realistic outdoor image with the subject large, crisp, and placed slightly off-centre in a strong three-quarter composition. Use clear directional daylight, bold contrast, and a monochrome palette of six distinct grey levels suited to dotted engraving. Show detailed natural textures while keeping distant scenery soft and simple. The mood should feel rugged, peaceful, and authentic, with a relaxed or quietly proud expression. Surround the whole design with a simple continuous cut outline and clear margin. Avoid text, logos, busy foliage, foggy detail, tiny subjects, blown highlights, crushed black areas, and distracting objects."
+   },
+   {
+    "id": "gentle_remembrance",
+    "name": "Gentle remembrance",
+    "for": "pet loss, sympathy keepsakes",
+    "prompt": "Create a tender, photo-realistic close-up with the face or head filling the frame, viewed straight on or at a gentle three-quarter angle. Keep the eyes exceptionally sharp and the expression peaceful, affectionate, and dignified. Use even soft light, strong readable contrast, and only grayscale tones, including clean highlights, middle greys, and rich dark details. Place the subject against a smooth pale background with a faint natural glow and no scenery. Provide a neat uninterrupted outer cut line with breathing room around it. Avoid text, halos, decorative symbols, clutter, blur, heavy shadows, artificial smoothing, and broad featureless black patches."
+   },
+   {
+    "id": "dramatic_moment",
+    "name": "Dramatic moment",
+    "for": "sports, action, milestone gifts",
+    "prompt": "Produce a premium photo-realistic action photograph from a low or eye-level view, capturing one clear subject at the peak of motion. Make the figure large and razor-sharp, with a bold diagonal composition, crisp edges, and an energetic, determined expression. Use dramatic side light and a black, white, and grey palette with strong separation between the figure and background. Keep the background simple and softly blurred, suggesting place without small details. Add clear space and one smooth closed cut contour around the complete image. Avoid text, numbers, logos, crowds, extra overlapping figures, motion blur on the face, muddy shadows, and large flat areas."
+   }
+  ]
+ },
+ "stained_glass": {
+  "audience": "People buying personalized suncatchers, heartfelt family or pet gifts, and distinctive nature, spiritual, or gothic home décor.",
+  "looks": [
+   {
+    "id": "jewel_garden",
+    "name": "Jewel garden",
+    "for": "nature lovers, moms, grandmas",
+    "prompt": "Create a balanced, graceful composition with a clear central focus, framed by large leaves, blossoms, or flowing natural forms. Use bold near-black lead lines of one even thickness to divide everything into large, fully closed panes. Give every pane one flat translucent jewel colour, using 6 to 8 colours: emerald, teal, sapphire, ruby, amber, violet, and soft rose. Keep detail moderate, symmetrical, bright, and premium. Any face should look peaceful and warm. Contain the entire design within one simple outline on plain white. Avoid shading, gradients, texture, tiny pieces, open shapes, and text."
+   },
+   {
+    "id": "warm_keepsake",
+    "name": "Warm keepsake",
+    "for": "couples, families, memorial gifts",
+    "prompt": "Use a close, gently simplified view with one clear focal figure or a closely grouped pair, surrounded by a few broad floral and sun-ray panes. Preserve a calm, affectionate expression with smooth facial shapes and minimal features. Divide the picture with bold charcoal-black lead lines of consistent thickness, forming only large closed shapes. Fill each shape with one flat colour from a warm 5 to 7 colour palette of honey, coral, rose, burgundy, sage, and sky blue. Place the whole design inside a simple round outline on plain white. Avoid shading, gradients, realistic texture, clutter, tiny panes, open gaps, and text."
+   },
+   {
+    "id": "gothic_glow",
+    "name": "Gothic glow",
+    "for": "bookish, spiritual, alternative décor",
+    "prompt": "Arrange the design like a tall cathedral window, with a strong centered figure or emblem, mirrored side forms, and a pointed outer arch. Use bold black lead lines of uniform thickness, dividing the image into generous, completely closed panes. Fill every pane with one flat colour, using 5 to 7 deep luminous colours: wine red, midnight blue, purple, forest green, amber, and a little icy blue. Keep the mood dramatic, elegant, and solemn; any face should be composed rather than frightening. Show the entire design within one simple pointed outline on plain white. Avoid shading, gradients, distressed texture, tiny fragments, open shapes, excessive detail, and text."
+   },
+   {
+    "id": "modern_sunlight",
+    "name": "Modern sunlight",
+    "for": "minimal homes, weddings, graduations",
+    "prompt": "Create a clean contemporary composition with an off-centre focal form, broad geometric rays, and a few smooth curves for movement. Simplify all features into large puzzle-like panes with bold dark lead lines of equal thickness; every pane must be fully closed. Use one flat colour per pane and only 4 to 6 refined colours, such as terracotta, golden yellow, dusty blue, soft peach, olive, and cream. Keep the feeling optimistic, polished, and airy; any face should have a gentle, confident expression. Enclose everything in one simple circular or rounded outline on plain white. Avoid shading, gradients, texture, tiny pieces, thin lines, open shapes, clutter, and text."
+   }
+  ]
+ },
+ "layered_picture": {
+  "audience": "Outdoor lovers, pet owners, couples, families, and rustic or boho home decorators buy layered pictures as personalized gifts and meaningful wall art.",
+  "looks": [
+   {
+    "id": "scenic_depth",
+    "name": "Scenic depth",
+    "for": "outdoor lovers, cabins, hikers",
+    "prompt": "Show a wide, balanced scene with one clear focal subject and strong depth. Build it from exactly 5 flat colours arranged as large, simple shapes that stack from back to front like cut card or wood. Use a refined palette of deep navy, forest green, muted teal, warm sand and pale cream. Keep edges crisp with no outlines or drawn linework. Make the mood peaceful and grand; if a face is visible, give it a calm expression. Use a plain white background. Avoid shading, gradients, texture, text, thin branches, tiny details and loose pieces."
+   },
+   {
+    "id": "warm_portrait",
+    "name": "Warm portrait",
+    "for": "pets, families, memorial gifts",
+    "prompt": "Use a close, centered portrait with the head or main form filling most of the picture and a gentle, dignified presence. Simplify features into exactly 4 flat colours: deep charcoal, warm brown, soft tan and ivory. Form large, connected shapes that stack clearly from the back layer to the front layer like cut wood. Use clean edges without outlines or linework. Keep facial features simple but recognizable, with a warm, peaceful expression. Place everything on plain white. Avoid text, shading, gradients, realistic fur strands, wrinkles, tiny features, thin parts, busy scenery and floating fragments."
+   },
+   {
+    "id": "modern_romance",
+    "name": "Modern romance",
+    "for": "couples, weddings, anniversaries",
+    "prompt": "Create an elegant side-view or full-body silhouette composition with generous open space and one graceful focal grouping. Use exactly 5 flat colours: midnight blue, burgundy, dusty rose, muted gold and warm cream. Arrange broad, flowing shapes as distinct layers that stack from back to front like card or laser-cut wood. Keep all forms sturdy and connected, with crisp edges and no outlines. The mood is intimate and timeless; any visible faces should have soft, content expressions. Use a plain white background. Avoid text, shading, gradients, thin fingers, loose hair strands, tiny decorations and intricate scenery."
+   },
+   {
+    "id": "boho_symmetry",
+    "name": "Boho symmetry",
+    "for": "boho homes, meditation spaces",
+    "prompt": "Make a centered, symmetrical design with a bold circular or arched composition and a polished handcrafted feel. Use exactly 5 flat colours: dark plum, terracotta, muted coral, ochre and pale blush. Build the image from large, repeating petal and leaf-like shapes that stack clearly from the back layer to the front like cut card or wood. Use smooth, crisp edges with no outlines or internal linework. Keep the mood calm, warm and uplifting; if a face appears, make it serene and simple. Use plain white behind it. Avoid text, shading, gradients, thin curls, tiny cutouts and fussy detail."
+   }
+  ]
+ },
+ "flapping_creature": {
+  "audience": "Parents buying memorable gifts for children, nursery decorators, and adult fantasy fans who want a distinctive hanging kinetic ornament.",
+  "looks": [
+   {
+    "id": "bold_storybook",
+    "name": "Bold storybook",
+    "for": "children, gifts, nurseries",
+    "prompt": "Create a clean parts sheet, not a scene. On the left, show the body exactly from the side, facing right, complete and uncropped, with no wings. On the right, separate from it, place one wing laid flat and upright, tip at the top, with a straight wide joining edge along the bottom; make it about as tall as the body is long. Use chunky friendly shapes, a cheerful face, thick dark outlines, and five flat colours: orange, teal, leaf green, cream, and navy. Keep details bold and sparse. Plain white background. No shading, shadows, gradients, text, labels, props, scenery, thin lines, or clutter."
+   },
+   {
+    "id": "moonlit_magic",
+    "name": "Moonlit magic",
+    "for": "nurseries, dreamers, fantasy fans",
+    "prompt": "Draw a premium celestial parts sheet only. On the left is the wingless body seen exactly from the side and facing right, fully visible. On the right, clearly apart, is one flat upright wing with its tip pointing up and a straight wide bottom edge for joining to the body; its height is about the body’s length. Give both parts smooth sweeping silhouettes, a calm smiling face, thick charcoal outlines, and five flat colours: midnight blue, deep violet, turquoise, warm gold, and cream. Add only a few bold moon-and-star shapes. Use a plain white background. Avoid shading, glow, gradients, text, labels, scenery, tiny patterns, narrow projections, and crowded edges."
+   },
+   {
+    "id": "gothic_stone",
+    "name": "Gothic stone",
+    "for": "teens, collectors, dark décor",
+    "prompt": "Make a dramatic gothic parts sheet, never a scene. Put the body on the left, shown exactly side-on, facing right, complete and without wings. Put one separate wing on the right, laid flat and upright with the tip at the top, a straight wide lower joining edge, and a height about equal to the body’s length. Use a powerful carved-stone silhouette, broad angular forms, a stern but appealing expression, thick near-black outlines, and four flat colours: charcoal, stone grey, bone, and deep crimson. Detail should be bold and restrained. Plain white background. No shading, texture, gradients, text, labels, scenery, thin bones, sharp fragile spikes, or fussy wing lines."
+   },
+   {
+    "id": "festive_treat",
+    "name": "Festive treat",
+    "for": "holiday shoppers, families, gift-givers",
+    "prompt": "Create a cheerful holiday parts sheet rather than an illustration or scene. On the left, place the body exactly in side view, facing right, fully visible and with no wings. On the right, separated by clear white space, show one wing laid flat and upright, its tip at the top and its straight wide joining edge along the bottom; make it roughly as tall as the body is long. Use plump rounded shapes, a delighted expression, thick dark-brown outlines, and five flat colours: biscuit brown, icing white, cranberry red, pine green, and warm gold. Add large simple icing-like bands and candy dots. Plain white background. Avoid shading, gradients, text, labels, props, scenery, tiny decorations, thin details, and licensed-looking features."
+   }
+  ]
+ },
+ "word_shape": {
+  "audience": "Gift makers and small shops making hometown souvenirs, pet-name signs and wall art from a word shaped as an animal.",
+  "looks": [
+   {
+    "id": "retro_word_art",
+    "name": "Retro word art",
+    "for": "souvenirs, state and town names, pets",
+    "prompt": "A flat black-and-white cut-file design for a two-layer laser-cut or two-colour printed piece, our own original design. Pure white shapes on a pure solid black background, nothing else: no grey, no shading, no outline strokes, no texture, no text except the word. The word in chunky, rounded, groovy 1970s-style letters, stretched and bent so the word fills the whole side-view silhouette of the animal: letter strokes become its legs, tail, head and ears, leftover parts of the body are separate white pieces. Every white piece is separated from the next by a thin, even black gap so each letter reads clearly. Spell the word exactly, every letter clear. The animal fills most of the picture."
+   },
+   {
+    "id": "cute_word_art",
+    "name": "Cute and bubbly",
+    "for": "children's names, nursery and bedroom signs",
+    "prompt": "A flat black-and-white cut-file design for a two-layer laser-cut or two-colour printed piece, our own original design. Pure white shapes on a pure solid black background, nothing else: no grey, no shading, no outline strokes, no texture, no text except the word. The word in soft, round, bubbly letters with rounded ends, gently bent so the word fills the whole silhouette of a cute, chunky version of the animal (big head, short legs): strokes become its legs, ears and tail, the face is a separate white piece. A thin, even black gap separates every white piece so each letter reads. Spell the word exactly, every letter clear. The animal fills most of the picture."
+   },
+   {
+    "id": "silhouette_only",
+    "name": "Just the animal's silhouette",
+    "for": "fitting your own typed word in automatically",
+    "prompt": "A single solid flat black silhouette of the animal on a plain white background, side view, simple, chunky and recognisable, with thick legs and tail and no thin details: no whiskers, no inner lines, no outline, no shadow, no text. The whole animal clearly visible and filling most of the picture. Our own original design."
+   }
+  ]
+ },
+ "relief_maker": {
+  "audience": "Gift-givers, families, hobbyists, and beginner makers use these reliefs to create playful keychains, keepsake coins, coasters, plaques, and personalized signs.",
+  "looks": [
+   {
+    "id": "cute_chunky",
+    "name": "Cute Chunky",
+    "for": "children’s gifts and keychains",
+    "prompt": "Draw one cheerful, friendly subject as a bold, solid, filled black silhouette on a clean white background. Center it with a compact, rounded pose, oversized simple features, plump proportions, and a playful toy-like personality. The image must contain only pure black and pure white: no gray, shading, texture, gradients, text, or outline-only linework. Keep all shapes firmly connected, with no tiny floating pieces. Avoid delicate limbs, sharp slivers, and cramped holes; every black stroke and white gap should print at least about 2 mm wide when the relief is 5 cm across."
+   },
+   {
+    "id": "elegant_emblem",
+    "name": "Elegant Emblem",
+    "for": "coins and keepsake medallions",
+    "prompt": "Create one refined symbolic subject as a solid black silhouette, centered on an untouched white field. Give it balanced proportions, calm symmetry or graceful rhythm, smooth sweeping curves, and the dignified character of an original medallion emblem. Use filled black masses rather than line art. Include no lettering, numbers, gray tones, shadows, highlights, texture, or ornamental specks. Unite every element into one sturdy printable shape without loose islands. Simplify fine decoration into broad forms, and ensure every narrow bridge and open gap remains approximately 2 mm or wider at a finished size of 5 cm."
+   },
+   {
+    "id": "bold_graphic",
+    "name": "Bold Graphic",
+    "for": "signs, coasters, and plaques",
+    "prompt": "Design one striking subject as a high-impact, solid filled black silhouette against a perfectly plain white background. Place it centrally and use strong geometry, decisive contours, broad masses, and clear negative spaces so it reads immediately from across a room or as a tiny thumbnail. Use only pure black and white, with no text, gray, shading, gradients, texture, outlines-only marks, or internal sketch lines. Make the whole design a connected printable unit with no small detached islands. Remove fragile spikes and tiny cutouts; all strokes, joins, and gaps must be about 2 mm wide or more when printed 5 cm across."
+   }
+  ]
+ },
+ "wrapwing": {
+  "audience": "Made for teens, thoughtful gift-givers, Halloween handout makers, and anyone creating playful bag charms.",
+  "looks": [
+   {
+    "id": "round_kawaii",
+    "name": "Round Kawaii",
+    "for": "cheerful everyday bag charms",
+    "prompt": "Draw one adorable, very round creature body, facing straight forward and centered with strong symmetry. Show only the body—do not add wings, a cloak, props, shadows, scenery, or text. Make the entire outer form a single solid black silhouette on a pure white background. Create two bright eyes, a tiny smiling mouth, and optional round cheeks only as simple white cut-out shapes fully enclosed inside the black body. Use plump curves and chunky little ears and feet; no feature may become thin or fragile when printed 40 mm tall."
+   },
+   {
+    "id": "spooky_cute",
+    "name": "Spooky Cute",
+    "for": "Halloween treats and handouts",
+    "prompt": "Create one spooky-cute night creature body with a domed head, tiny thick horns or sturdy pointed ears, and squat feet. Keep it front-facing, centered, and clearly symmetrical. Include the body only, with no wings, cape, accessories, background objects, lettering, or extra subjects. Render its full outer shape as one solid black silhouette against pure white. Build the face from bold white cut-outs inside the black mass: simple eyes, a small fangy smile, and perhaps two cheek marks. Avoid grey, shading, outlines, holes near edges, and any part thinner than about 4 mm at 40 mm tall."
+   },
+   {
+    "id": "woodland_friend",
+    "name": "Woodland Friend",
+    "for": "gentle storybook gifts",
+    "prompt": "Illustrate one friendly woodland animal body, such as a fox, owl, bear, or rabbit-inspired original creature, standing straight toward the viewer. Keep the design centered and nearly perfectly symmetrical, showing only the body and never wings, clothing, plants, props, scenery, or words. Use a single filled black silhouette on a clean pure white field. Place a calm face inside it using only large, uncomplicated white cut-out shapes for the eyes, muzzle, mouth, and optional cheeks. Favor soft storybook curves, thick ears, broad feet, and connected forms; every narrow feature must remain at least about 4 mm wide when printed 40 mm tall."
+   }
+  ]
+ }
+}

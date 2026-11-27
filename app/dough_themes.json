@@ -1,0 +1,305 @@
+{
+ "brief": {
+  "signature_shape": "A soft scalloped halo repeats on handle collars, knob shoulders, plate corners, press grips, and tray pockets, giving every tool a friendly cloud-like family resemblance without thin edges.",
+  "knob": "Use a short mushroom knob sized for a toddler’s whole-hand grip, with a broad flat top, rounded edges, a stout core, and a 45-degree flared neck.",
+  "stamp_face": "Give each 48 mm round face a 3 mm rounded outer rim and a flat back; set the bold, simplified picture about 1.2–1.5 mm proud inside a generous clear margin, with no isolated fine details.",
+  "roller": "Make the 40 × 110 mm barrel visually bold, with a sparse repeating pattern about 1.5 mm proud, rounded ends, thick axle pegs, and two oversized snap-on handles with scalloped collars.",
+  "press": "Use thick tong arms with rounded grips, a robust hinge, two simple puffy half-shape heads, a visible squeeze-out channel, and no enclosed pockets that could trap dough.",
+  "tray": "A shallow, open-top tray with scalloped corners, loose finger-access pockets, a roller cradle, upright stamper wells, and a large central bay for the hinged tools; avoid a tight lid.",
+  "finish": "Print each separate piece in one bright matte PLA colour, using five walls on pivots and handles and 0.12 mm layers on patterned faces; PETG is preferable for stressed hinge or axle parts, and tools should be washed only in warm soapy water.",
+  "avoid": "Avoid licensed characters, food-use claims, sharp corners, thin stems, tiny loose parts, deep hidden cavities, tight-fitting boxes, unsupported overhangs above 45 degrees, fragile pivots, and dishwasher instructions."
+ },
+ "themes": [
+  {
+   "id": "snowy_wishes",
+   "name": "Snowy Wishes",
+   "for": "Winter sensory play, seasonal gifts, and children who love snow days without tying the kit to one holiday.",
+   "palette": [
+    {
+     "name": "Glacier Blue",
+     "hex": "#8ED8E8",
+     "use": "Texture roller barrel and cloud press heads."
+    },
+    {
+     "name": "Snow White",
+     "hex": "#F5F3EA",
+     "use": "Snowflake and cloud stampers plus selected peg-in pieces."
+    },
+    {
+     "name": "Berry Red",
+     "hex": "#D94B5B",
+     "use": "Snap-on roller handles and star stamper."
+    },
+    {
+     "name": "Pine Green",
+     "hex": "#3F8068",
+     "use": "Tree stamper, tong arms, and tree peg-in piece."
+    },
+    {
+     "name": "Midnight Navy",
+     "hex": "#304A6E",
+     "use": "Embosser plates, tray, and remaining peg-in pieces."
+    }
+   ],
+   "roller": "snowflake",
+   "stampers": [
+    "snowflake",
+    "tree",
+    "star",
+    "cloud"
+   ],
+   "press": "cloud",
+   "embosser": "waves",
+   "pieces": [
+    "snowflake",
+    "tree",
+    "star",
+    "cloud"
+   ],
+   "hero": "The roller rolls on two big scalloped collars, like snowflake rims, so a slab comes out covered edge to edge in snowflakes."
+  },
+  {
+   "id": "cosy_bake_day",
+   "name": "Cosy Bake Day",
+   "for": "Pretend bakery play with a warm, homelike mood and no gingerbread or branded food imagery.",
+   "palette": [
+    {
+     "name": "Oat Cream",
+     "hex": "#E8D7B5",
+     "use": "Weave-pattern roller and scalloped stamper."
+    },
+    {
+     "name": "Jam Red",
+     "hex": "#C94C55",
+     "use": "Heart press heads and heart peg-in piece."
+    },
+    {
+     "name": "Apricot",
+     "hex": "#F2A35E",
+     "use": "Flower and sun stampers."
+    },
+    {
+     "name": "Sage",
+     "hex": "#8FA77A",
+     "use": "Roller handles, tong arms, and leaf pieces."
+    },
+    {
+     "name": "Cocoa",
+     "hex": "#765548",
+     "use": "Bow stamper, embosser plates, and storage tray."
+    }
+   ],
+   "roller": "weave",
+   "stampers": [
+    "heart",
+    "flower",
+    "bow",
+    "scalloped",
+    "sun"
+   ],
+   "press": "heart",
+   "embosser": "dots",
+   "pieces": [
+    "heart",
+    "bow",
+    "flower",
+    "leaf"
+   ],
+   "hero": "The roller leaves a cosy woven-tablecloth texture framed by chunky scalloped ends."
+  },
+  {
+   "id": "little_garden_club",
+   "name": "Little Garden Club",
+   "for": "Nature-loving preschoolers, spring play tables, and bug-themed sensory activities.",
+   "palette": [
+    {
+     "name": "Leaf Green",
+     "hex": "#66A96B",
+     "use": "Leaf roller, tong arms, and leaf peg-in piece."
+    },
+    {
+     "name": "Marigold",
+     "hex": "#F4B63F",
+     "use": "Sun stamper, roller handles, and flower pieces."
+    },
+    {
+     "name": "Petal Pink",
+     "hex": "#EE8FA7",
+     "use": "Flower stampers and butterfly press heads."
+    },
+    {
+     "name": "Sky Blue",
+     "hex": "#71B9D1",
+     "use": "Butterfly stamper and embosser plates."
+    },
+    {
+     "name": "Soil Brown",
+     "hex": "#8A654B",
+     "use": "Tree stamper and storage tray."
+    }
+   ],
+   "roller": "leaf",
+   "stampers": [
+    "flower",
+    "leaf",
+    "butterfly",
+    "sun",
+    "tree"
+   ],
+   "press": "butterfly",
+   "embosser": "sprig",
+   "pieces": [
+    "flower",
+    "leaf",
+    "butterfly",
+    "sun"
+   ],
+   "hero": "A broad butterfly press opens to reveal two smooth, deeply rounded wing halves with a central dough-release channel."
+  },
+  {
+   "id": "moonbeam_camp",
+   "name": "Moonbeam Camp",
+   "for": "Bedtime wind-down play, space-curious children, and calm evening sensory sessions.",
+   "palette": [
+    {
+     "name": "Deep Indigo",
+     "hex": "#39477D",
+     "use": "Star-pattern roller and storage tray."
+    },
+    {
+     "name": "Moon Cream",
+     "hex": "#F4E7B2",
+     "use": "Moon stamper, roller handles, and moon pieces."
+    },
+    {
+     "name": "Comet Gold",
+     "hex": "#F2B84B",
+     "use": "Star press heads and star stamper."
+    },
+    {
+     "name": "Dream Lilac",
+     "hex": "#A997D3",
+     "use": "Cloud and note stampers."
+    },
+    {
+     "name": "Dawn Blue",
+     "hex": "#81B9D7",
+     "use": "Tong arms, embosser plates, and cloud pieces."
+    }
+   ],
+   "roller": "star",
+   "stampers": [
+    "moon",
+    "star",
+    "cloud",
+    "note"
+   ],
+   "press": "star",
+   "embosser": "waves",
+   "pieces": [
+    "moon",
+    "star",
+    "cloud",
+    "note"
+   ],
+   "hero": "The puffy star press has five extra-rounded points that create a satisfying palm-sized ‘wish star.’"
+  },
+  {
+   "id": "happy_paws_yard",
+   "name": "Happy Paws Yard",
+   "for": "Children who love household pets and gentle farmyard-style outdoor play without specific animal breeds.",
+   "palette": [
+    {
+     "name": "Grass Green",
+     "hex": "#69A85F",
+     "use": "Tree roller and leaf pieces."
+    },
+    {
+     "name": "Barn Red",
+     "hex": "#C85A4E",
+     "use": "Roller handles and tong arms."
+    },
+    {
+     "name": "Sunny Yellow",
+     "hex": "#F1C44F",
+     "use": "Sun stamper and star peg-in piece."
+    },
+    {
+     "name": "Paw Tan",
+     "hex": "#D4A56D",
+     "use": "Paw stampers and cat press heads."
+    },
+    {
+     "name": "Denim Blue",
+     "hex": "#5C87A8",
+     "use": "Cat and tree stampers, embosser plates, and tray."
+    }
+   ],
+   "roller": "tree",
+   "stampers": [
+    "paw",
+    "cat",
+    "tree",
+    "sun"
+   ],
+   "press": "cat",
+   "embosser": "dots",
+   "pieces": [
+    "paw",
+    "cat",
+    "leaf",
+    "star"
+   ],
+   "hero": "A puffy cat-face press turns one ball of dough into a fat little cat, with a paw stamper to give it footprints."
+  },
+  {
+   "id": "big_day_parade",
+   "name": "Big Day Parade",
+   "for": "Birthdays, classroom milestones, family celebrations, and reusable party-table sensory play.",
+   "palette": [
+    {
+     "name": "Party Coral",
+     "hex": "#F06F6B",
+     "use": "Balloon press heads and heart stamper."
+    },
+    {
+     "name": "Confetti Yellow",
+     "hex": "#F5C84C",
+     "use": "Star roller and crown stamper."
+    },
+    {
+     "name": "Ribbon Pink",
+     "hex": "#E889B4",
+     "use": "Bow stamper, roller handles, and bow pieces."
+    },
+    {
+     "name": "Parade Blue",
+     "hex": "#589AC6",
+     "use": "Tong arms, note stamper, and embosser plates."
+    },
+    {
+     "name": "Grape Purple",
+     "hex": "#8066AA",
+     "use": "Balloon stamper, tray, and remaining peg-in pieces."
+    }
+   ],
+   "roller": "star",
+   "stampers": [
+    "balloon",
+    "bow",
+    "crown",
+    "note",
+    "heart"
+   ],
+   "press": "balloon",
+   "embosser": "dots",
+   "pieces": [
+    "balloon",
+    "crown",
+    "star",
+    "bow"
+   ],
+   "hero": "The balloon press includes a broad rounded squeeze-out groove that reads like a tied balloon tail in the finished dough shape."
+  }
+ ]
+}

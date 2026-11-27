@@ -1,0 +1,658 @@
+{
+ "palettes": [
+  {
+   "id": "little_sprouts",
+   "name": "Little Sprouts",
+   "about": "Soft, friendly colours for toddlers, young children and cheerful nursery pieces.",
+   "colours": [
+    "#d8c29d",
+    "#2f6f73",
+    "#f25f5c",
+    "#263f5a",
+    "#a8cfb2",
+    "#f2d36b",
+    "#b7a4d6",
+    "#78b7d0"
+   ],
+   "names": [
+    "oat",
+    "teal",
+    "coral",
+    "navy",
+    "mint",
+    "butter yellow",
+    "lilac",
+    "sky blue"
+   ],
+   "solo": 1
+  },
+  {
+   "id": "playful_pop",
+   "name": "Playful Pop",
+   "about": "Lively colours for older kids, party pieces and gifts that should feel fun.",
+   "colours": [
+    "#c9cdd2",
+    "#6546b8",
+    "#f26b38",
+    "#243a63",
+    "#34a7a1",
+    "#e6c938",
+    "#d9578b",
+    "#6eae45"
+   ],
+   "names": [
+    "cloud grey",
+    "royal purple",
+    "bright orange",
+    "navy",
+    "turquoise",
+    "sunshine yellow",
+    "raspberry pink",
+    "apple green"
+   ],
+   "solo": 1
+  },
+  {
+   "id": "quiet_nature",
+   "name": "Quiet Nature",
+   "about": "Calm natural colours for grown-up rooms, thoughtful gifts and uncluttered home decor.",
+   "colours": [
+    "#cbb99a",
+    "#3f4542",
+    "#b95f43",
+    "#292d2b",
+    "#ded3bd",
+    "#78866b",
+    "#806657",
+    "#557579"
+   ],
+   "names": [
+    "flax",
+    "charcoal",
+    "terracotta",
+    "soft black",
+    "linen",
+    "sage",
+    "walnut",
+    "dusty teal"
+   ],
+   "solo": 5
+  },
+  {
+   "id": "festive_glow",
+   "name": "Festive Glow",
+   "about": "Rich welcoming colours for Christmas, celebrations, table settings and keepsake gifts.",
+   "colours": [
+    "#e6d5b8",
+    "#1f4d3a",
+    "#c9343a",
+    "#28332d",
+    "#f0e4ce",
+    "#d5a62e",
+    "#6e2942",
+    "#376b78"
+   ],
+   "names": [
+    "parchment",
+    "evergreen",
+    "cranberry red",
+    "pine shadow",
+    "champagne cream",
+    "golden yellow",
+    "berry",
+    "winter blue"
+   ],
+   "solo": 1
+  },
+  {
+   "id": "electric_city",
+   "name": "Electric City",
+   "about": "High-energy colours for teens, desk toys, fidgets and bold modern accessories.",
+   "colours": [
+    "#30343b",
+    "#18a7d8",
+    "#f04e98",
+    "#171a1f",
+    "#aeb5bd",
+    "#8d5ad8",
+    "#b7d438",
+    "#f28c28"
+   ],
+   "names": [
+    "graphite",
+    "electric blue",
+    "hot pink",
+    "black",
+    "silver grey",
+    "violet",
+    "acid green",
+    "signal orange"
+   ],
+   "solo": 1
+  },
+  {
+   "id": "workshop",
+   "name": "Workshop",
+   "about": "Practical quiet colours for storage, fixtures and workshop parts, with orange for important details.",
+   "colours": [
+    "#a6a89f",
+    "#252a2d",
+    "#f36b21",
+    "#15191b",
+    "#d0d1c9",
+    "#66705a",
+    "#466678",
+    "#9a8061"
+   ],
+   "names": [
+    "concrete grey",
+    "charcoal",
+    "safety orange",
+    "black",
+    "light grey",
+    "olive",
+    "steel blue",
+    "utility tan"
+   ],
+   "solo": 0
+  }
+ ],
+ "defaults": {
+  "name_sign": "little_sprouts",
+  "script_name": "quiet_nature",
+  "keychain": "playful_pop",
+  "big_letter": "little_sprouts",
+  "balloon_letters": "playful_pop",
+  "cake_topper": "festive_glow",
+  "name_plate": "quiet_nature",
+  "text_maker": "quiet_nature",
+  "letter_beads": "little_sprouts",
+  "stamp": "quiet_nature",
+  "drink_markers": "festive_glow",
+  "ornament": "festive_glow",
+  "tags": "playful_pop",
+  "coaster": "quiet_nature",
+  "family_crossword": "quiet_nature",
+  "family_tree": "festive_glow",
+  "snowflake": "festive_glow",
+  "layered": "festive_glow",
+  "geometric": "festive_glow",
+  "place_cards": "festive_glow",
+  "photo_frame": "quiet_nature",
+  "gift_card": "festive_glow",
+  "countdown": "festive_glow",
+  "magnet": "playful_pop",
+  "lidded_box": "quiet_nature",
+  "tray": "workshop",
+  "riser": "quiet_nature",
+  "sign_stand": "quiet_nature",
+  "organiser": "quiet_nature",
+  "drawers": "workshop",
+  "pegboard": "workshop",
+  "stack_bin": "workshop",
+  "name_puzzle": "little_sprouts",
+  "tic_tac_toe": "playful_pop",
+  "dice": "playful_pop",
+  "jigsaw": "little_sprouts",
+  "flexi_name": "playful_pop",
+  "phone_stand": "workshop",
+  "plant_pot": "quiet_nature",
+  "candle_holder": "quiet_nature",
+  "soap_dish": "quiet_nature",
+  "bottle_holder": "playful_pop",
+  "nfc_holder": "electric_city",
+  "can_sleeve": "electric_city",
+  "bolt_nut": "workshop",
+  "bracket": "workshop",
+  "party_glasses": "playful_pop",
+  "tote_charm": "playful_pop",
+  "earrings": "electric_city",
+  "bookmark": "quiet_nature",
+  "wall_clock": "quiet_nature",
+  "grid_bin": "workshop",
+  "grid_baseplate": "workshop",
+  "slider_fidget": "electric_city",
+  "spinner_ring": "electric_city",
+  "twist_through": "electric_city",
+  "chain": "electric_city",
+  "hinged_box": "quiet_nature",
+  "maze_box": "playful_pop",
+  "mould": "workshop",
+  "potion_rack": "playful_pop",
+  "flexi_creature": "playful_pop",
+  "trinket_dish": "quiet_nature",
+  "potion_bottle": "playful_pop",
+  "model_splitter": "workshop",
+  "colour_splitter": "workshop",
+  "laser_to_3d": "workshop",
+  "birdhouse": "festive_glow",
+  "texture_studio": "quiet_nature",
+  "gridwall": "workshop",
+  "cream_topper": "playful_pop",
+  "shelf_sitter": "playful_pop",
+  "model_texture": "workshop",
+  "make_wearable": "electric_city",
+  "tap_wand": "playful_pop",
+  "marble_maze": "playful_pop",
+  "marble_spiral": "little_sprouts",
+  "modular_cube": "workshop",
+  "code_box": "playful_pop",
+  "clicker": "electric_city",
+  "spirit_shaker": "playful_pop",
+  "dividers": "workshop",
+  "drawn_cutter": "workshop",
+  "ball_lamp": "playful_pop",
+  "figure_hat": "festive_glow",
+  "lampshade": "quiet_nature",
+  "relief_maker": "quiet_nature",
+  "word_shape": "little_sprouts"
+ },
+ "roles": {
+  "name_sign": [
+   2,
+   1
+  ],
+  "script_name": [
+   2,
+   1
+  ],
+  "keychain": [
+   7,
+   1
+  ],
+  "big_letter": [
+   3,
+   1
+  ],
+  "balloon_letters": [
+   2
+  ],
+  "cake_topper": [
+   4,
+   1
+  ],
+  "name_plate": [
+   3,
+   1,
+   2
+  ],
+  "text_maker": [
+   1,
+   3
+  ],
+  "letter_beads": [
+   1,
+   3,
+   2,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "stamp": [
+   1,
+   2
+  ],
+  "drink_markers": [
+   2
+  ],
+  "ornament": [
+   2,
+   1
+  ],
+  "tags": [
+   2,
+   1
+  ],
+  "coaster": [
+   2,
+   1
+  ],
+  "family_crossword": [
+   3,
+   1,
+   2
+  ],
+  "family_tree": [
+   5,
+   1
+  ],
+  "snowflake": [
+   1
+  ],
+  "layered": [
+   2,
+   1,
+   3
+  ],
+  "geometric": [
+   2
+  ],
+  "place_cards": [
+   1,
+   4
+  ],
+  "photo_frame": [
+   2,
+   1
+  ],
+  "gift_card": [
+   2,
+   1
+  ],
+  "countdown": [
+   5,
+   1,
+   4
+  ],
+  "magnet": [
+   2,
+   1
+  ],
+  "lidded_box": [
+   2,
+   1
+  ],
+  "tray": [
+   2
+  ],
+  "riser": [
+   6
+  ],
+  "sign_stand": [
+   3
+  ],
+  "organiser": [
+   2
+  ],
+  "drawers": [
+   1,
+   2
+  ],
+  "pegboard": [
+   5,
+   3
+  ],
+  "stack_bin": [
+   2
+  ],
+  "name_puzzle": [
+   1,
+   2,
+   6
+  ],
+  "tic_tac_toe": [
+   1,
+   6,
+   2,
+   3
+  ],
+  "dice": [
+   1,
+   3
+  ],
+  "jigsaw": [
+   2,
+   1
+  ],
+  "flexi_name": [
+   2,
+   6,
+   1
+  ],
+  "phone_stand": [
+   6,
+   1
+  ],
+  "plant_pot": [
+   5
+  ],
+  "candle_holder": [
+   4
+  ],
+  "soap_dish": [
+   6
+  ],
+  "bottle_holder": [
+   7,
+   1
+  ],
+  "nfc_holder": [
+   1,
+   2
+  ],
+  "can_sleeve": [
+   2,
+   1
+  ],
+  "bolt_nut": [
+   1
+  ],
+  "bracket": [
+   8
+  ],
+  "party_glasses": [
+   3,
+   4
+  ],
+  "tote_charm": [
+   2,
+   1
+  ],
+  "earrings": [
+   2,
+   1
+  ],
+  "bookmark": [
+   2,
+   1
+  ],
+  "wall_clock": [
+   1,
+   3
+  ],
+  "grid_bin": [
+   6
+  ],
+  "grid_baseplate": [
+   3
+  ],
+  "slider_fidget": [
+   1,
+   2
+  ],
+  "spinner_ring": [
+   2,
+   1
+  ],
+  "twist_through": [
+   2,
+   1
+  ],
+  "chain": [
+   1,
+   2,
+   3
+  ],
+  "hinged_box": [
+   2,
+   1
+  ],
+  "maze_box": [
+   2,
+   1
+  ],
+  "mould": [
+   1
+  ],
+  "potion_rack": [
+   3,
+   1
+  ],
+  "flexi_creature": [
+   4,
+   3,
+   2
+  ],
+  "trinket_dish": [
+   1,
+   4
+  ],
+  "potion_bottle": [
+   7,
+   8,
+   1,
+   3
+  ],
+  "model_splitter": [
+   1,
+   2
+  ],
+  "colour_splitter": [
+   3,
+   1,
+   2
+  ],
+  "laser_to_3d": [
+   1,
+   2
+  ],
+  "birdhouse": [
+   1,
+   2,
+   3
+  ],
+  "texture_studio": [
+   3
+  ],
+  "gridwall": [
+   3,
+   2
+  ],
+  "cream_topper": [
+   2,
+   1
+  ],
+  "shelf_sitter": [
+   1,
+   2
+  ],
+  "model_texture": [
+   3
+  ],
+  "make_wearable": [
+   2
+  ],
+  "tap_wand": [
+   6
+  ],
+  "marble_maze": [
+   4,
+   3
+  ],
+  "marble_spiral": [
+   3
+  ],
+  "modular_cube": [
+   1,
+   3
+  ],
+  "code_box": [
+   1,
+   3,
+   2
+  ],
+  "clicker": [
+   1,
+   3,
+   2
+  ],
+  "spirit_shaker": [
+   1,
+   2
+  ],
+  "dividers": [
+   1,
+   2,
+   3
+  ],
+  "drawn_cutter": [
+   2,
+   1
+  ],
+  "ball_lamp": [
+   3,
+   1
+  ],
+  "figure_hat": [
+   4,
+   2,
+   1
+  ],
+  "lampshade": [
+   3,
+   1
+  ],
+  "relief_maker": [
+   1,
+   2
+  ],
+  "word_shape": [
+   3,
+   1
+  ]
+ },
+ "tweaks": {
+  "family_tree": {
+   "slots": {
+    "1": 3
+   }
+  },
+  "phone_stand": {
+   "slots": {
+    "1": 2
+   }
+  },
+  "party_glasses": {
+   "slots": {
+    "4": 2
+   }
+  },
+  "modular_cube": {
+   "slots": {
+    "3": 4
+   }
+  },
+  "geometric": {
+   "solo": 2
+  },
+  "candle_holder": {
+   "solo": 0
+  },
+  "dividers": {
+   "slots": {
+    "2": 4
+   }
+  },
+  "gridwall": {
+   "slots": {
+    "3": 0,
+    "2": 2
+   }
+  },
+  "pegboard": {
+   "slots": {
+    "5": 5,
+    "3": 2
+   }
+  },
+  "grid_baseplate": {
+   "slots": {
+    "5": 4,
+    "6": 5,
+    "7": 2
+   }
+  }
+ }
+}

@@ -1,0 +1,187 @@
+{
+ "brief": {
+  "audience": "Beginner makers, gift shoppers, teens and adults who enjoy cute collectibles, colour swaps and tactile fidgets; label the finished keychains as unsuitable for small children.",
+  "signature": "A collectible family of palm-sized, domed “pocket guardians”: bold silhouettes, toy-like proportions, expressive faces and cloak-like wings with proud contrasting hinge bones.",
+  "body": "Keep bodies about 30 × 40 mm and 7 mm thick, chunky, rounded, nearly symmetrical and flat underneath. Every silhouette must read at keychain size, with ears, horns, feet and other projections at least 4 mm thick and no brittle tips.",
+  "wings": "Use two or three broad, flat panels per side with rounded tips, sturdy roots and print-in-place knuckles that deliberately resemble wing bones. Closed wings form a tidy cloak; opened wings create a dramatic 12–14 cm display without relying on fragile detail.",
+  "face": "Use large, friendly eyes and a tiny mouth, with cheeks, pupils, fangs or brows made as broad raised flat shapes. Avoid fine lines and keep top-layer colour changes simple.",
+  "surprise": "The closed wings conceal a small raised belly emblem; opening the character creates a quick, satisfying reveal. Give each character one bold, easily recognised picture that can print cleanly as a top-layer colour accent.",
+  "avoid": "Avoid paid joke-bat poses, copied mechanisms, branded or licensed characters, realistic anatomy and culturally specific costume mimicry. Also avoid magnets as a requirement, sharp points, thin ears or horns, narrow keyring bridges, unsupported hinge geometry, tiny engraved detail and any design intended to be scaled down."
+ },
+ "characters": [
+  {
+   "id": "nox_nibblebat",
+   "name": "Nox Nibblebat",
+   "for": "Halloween collectors, cosy-goth teens and anyone who loves an upside-down desk companion",
+   "wings": "bat",
+   "panels": 2,
+   "loop": "feet",
+   "surprise": "moon",
+   "colours": {
+    "body": {
+     "name": "Midnight Plum",
+     "hex": "#2B1838"
+    },
+    "wings": {
+     "name": "Mulberry Velvet",
+     "hex": "#7B3F78"
+    },
+    "bones": {
+     "name": "Moonlit Lilac",
+     "hex": "#C9A7E8"
+    },
+    "face": {
+     "name": "Marshmallow White",
+     "hex": "#FFF7ED"
+    }
+   },
+   "body_picture": "Draw ONLY the wingless body of an original cute bat creature as a solid black silhouette, facing directly front on pure white. Make it chunky, domed, symmetric and flat-bottomed, with a broad pear-shaped torso, two short rounded ears at least 4 mm thick and tiny fused feet. Inside the black body, show huge friendly eyes, two blunt fangs, a tiny smile and round cheeks as simple WHITE cut-out shapes. No wings, limbs, thin parts, outlines-only, shading, props or text.",
+   "hero": "Its two blunt marshmallow fangs peek above the closed wing cloak."
+  },
+  {
+   "id": "ember_dumpling",
+   "name": "Ember Dumpling",
+   "for": "All-year fantasy fans, dragon collectors and children-at-heart who prefer friendly creatures",
+   "wings": "dragon",
+   "panels": 3,
+   "loop": "head",
+   "surprise": "star",
+   "colours": {
+    "body": {
+     "name": "Lagoon Teal",
+     "hex": "#167D7F"
+    },
+    "wings": {
+     "name": "Sea-Glass Mint",
+     "hex": "#64C9B8"
+    },
+    "bones": {
+     "name": "Golden Ember",
+     "hex": "#F3A712"
+    },
+    "face": {
+     "name": "Deep Ink",
+     "hex": "#17212B"
+    }
+   },
+   "body_picture": "Draw ONLY the wingless body of an original baby dragon as a solid black silhouette, facing directly front on pure white. Use a chunky rounded dumpling torso, wide head, thick cheek bumps, two short blunt horns over 4 mm wide, stubby fused feet and a broad tail nub tucked against one side. Keep the silhouette symmetric overall and flat-bottomed. Cut huge oval eyes, round nostrils, a small happy mouth and cheek dots from the black as simple WHITE shapes. No wings, scales, outlines-only, shading or text.",
+   "hero": "A single broad golden forehead scale makes it look permanently crowned by a tiny flame."
+  },
+  {
+   "id": "luma_lanternmoth",
+   "name": "Luma Lanternmoth",
+   "for": "Cottagecore shoppers, moth lovers and fans of gentle bedtime colours",
+   "wings": "butterfly",
+   "panels": 3,
+   "loop": "head",
+   "surprise": "flower",
+   "colours": {
+    "body": {
+     "name": "Cocoa Dust",
+     "hex": "#59433B"
+    },
+    "wings": {
+     "name": "Lantern Peach",
+     "hex": "#F39A7E"
+    },
+    "bones": {
+     "name": "Honey Cream",
+     "hex": "#FFD98A"
+    },
+    "face": {
+     "name": "Espresso",
+     "hex": "#2A1B18"
+    }
+   },
+   "body_picture": "Draw ONLY the wingless body of an original cute moth creature as a solid black silhouette, facing directly front on pure white. Give it a chunky oval torso, rounded head, thick collar ruff made from three broad scallops, two short club-like antennae at least 4 mm thick and tiny fused feet. Keep it symmetric, domed-looking and flat-bottomed. Make the large sleepy eyes, tiny smile and two round cheeks simple WHITE cut-out shapes inside the black. No wings, thin lines, outlines-only, shading, texture, props or text.",
+   "hero": "Its three-lobed collar resembles a warm little lantern flame when the wings open."
+  },
+  {
+   "id": "pip_hootpocket",
+   "name": "Pip Hootpocket",
+   "for": "Book lovers, teachers, graduates and collectors who like clever-looking desk charms",
+   "wings": "feather",
+   "panels": 2,
+   "loop": "head",
+   "surprise": "crown",
+   "colours": {
+    "body": {
+     "name": "Toasted Chestnut",
+     "hex": "#7A4E35"
+    },
+    "wings": {
+     "name": "Oatmeal Feather",
+     "hex": "#D8B98B"
+    },
+    "bones": {
+     "name": "Copper Quill",
+     "hex": "#B96A3A"
+    },
+    "face": {
+     "name": "Ivory Paper",
+     "hex": "#FFF4D6"
+    }
+   },
+   "body_picture": "Draw ONLY the wingless body of an original baby owl as a solid black silhouette, facing directly front on pure white. Build it from a broad rounded head and squat domed body with a flat bottom, tiny fused feet and two thick, low ear-like brow corners rather than sharp tufts. Keep the form chunky and symmetric. Inside, cut two enormous round eyes, small pupils, a blunt diamond beak, curved brows and round cheeks as bold WHITE shapes. No wings, feathers, thin parts, outlines-only, shading or text.",
+   "hero": "Its oversized spectacles-like eye patches give every colourway an instantly studious expression."
+  },
+  {
+   "id": "posie_petalpop",
+   "name": "Posie Petalpop",
+   "for": "Spring-gift shoppers, garden lovers and fans of bright kawaii accessories",
+   "wings": "petal",
+   "panels": 3,
+   "loop": "feet",
+   "surprise": "butterfly",
+   "colours": {
+    "body": {
+     "name": "Sprout Green",
+     "hex": "#62A85B"
+    },
+    "wings": {
+     "name": "Peony Pink",
+     "hex": "#F47FA5"
+    },
+    "bones": {
+     "name": "Pollen Yellow",
+     "hex": "#FFD447"
+    },
+    "face": {
+     "name": "Berry Ink",
+     "hex": "#51233C"
+    }
+   },
+   "body_picture": "Draw ONLY the wingless body of an original flower-sprout creature as a solid black silhouette, facing directly front on pure white. Make a chunky seed-shaped torso with a round head, flat bottom, tiny fused feet and a crown of five broad rounded petal bumps, each safely over 4 mm wide. Keep it symmetric with no stem or separate arms. Form two big sparkling eyes, a tiny open smile and circular cheeks as simple WHITE cut-out shapes. No wings, loose petals, thin parts, outlines-only, shading or text.",
+   "hero": "The five-bump flower crown visually completes a full blossom when the petal wings fan open."
+  },
+  {
+   "id": "miso_cloakcat",
+   "name": "Miso Cloakcat",
+   "for": "Cat people, cosy-fantasy shoppers and anyone wanting an everyday non-seasonal gift",
+   "wings": "feather",
+   "panels": 2,
+   "loop": "head",
+   "surprise": "paw",
+   "colours": {
+    "body": {
+     "name": "Stormy Blue",
+     "hex": "#506784"
+    },
+    "wings": {
+     "name": "Cloud Grey",
+     "hex": "#AAB7C7"
+    },
+    "bones": {
+     "name": "Silver Mist",
+     "hex": "#DCE3EA"
+    },
+    "face": {
+     "name": "Cream Puff",
+     "hex": "#FFF1CF"
+    }
+   },
+   "body_picture": "Draw ONLY the wingless body of an original magical cat creature as a solid black silhouette, facing directly front on pure white. Use a chunky rounded torso, broad head, two short softly rounded ears at least 4 mm thick, plump cheek curves, tiny fused paws and a thick tail nub pressed safely against the body. Keep it symmetric overall and flat-bottomed. Cut large oval eyes, a blunt triangle nose, tiny W-shaped mouth, whisker dots and round cheeks as bold WHITE shapes. No wings, whisker lines, outlines-only, shading or text.",
+   "hero": "A thick curled tail nub forms a tactile thumb rest while the wings are opened and closed."
+  }
+ ]
+}

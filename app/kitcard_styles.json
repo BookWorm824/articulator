@@ -1,0 +1,161 @@
+{
+  "_about": "Kit card looks written by ChatGPT (art director) on 21 November 2026 from research/ideas-from-reels.md (principles, not copies). Edit by hand if you like.",
+  "looks": [
+    {
+      "id": "frostlight_cabin",
+      "name": "Frostlight Cabin",
+      "theme": "cosy winter holiday glow",
+      "for": "families, teachers, stocking fillers and festive market shoppers",
+      "why": "The crisp midnight-and-white palette, glowing snowflake cut-outs and personalisable tag make it an easy seasonal gift.",
+      "base": {
+        "name": "Midnight Blue",
+        "hex": "#1F3A5F"
+      },
+      "detail": {
+        "name": "Snow White",
+        "hex": "#F5F5F0"
+      },
+      "accent": {
+        "name": "Cherry Red",
+        "hex": "#E53935"
+      },
+      "roof": "snow",
+      "edge_trim": "drips",
+      "windows": "arched",
+      "motif": "snowflake",
+      "extras": "pine_trees",
+      "door": "arched",
+      "tag_text": "Warm Wishes"
+    },
+    {
+      "id": "suntrail_lodge",
+      "name": "Suntrail Lodge",
+      "theme": "warm African savanna retreat",
+      "for": "animal-loving children, travel-inspired families and safari-themed nurseries",
+      "why": "Graphic sun cut-outs, acacia silhouettes and an earthy premium palette create a distinctive little adventure scene.",
+      "base": {
+        "name": "Desert Sand",
+        "hex": "#D6A86E"
+      },
+      "detail": {
+        "name": "Espresso Brown",
+        "hex": "#3B2418"
+      },
+      "accent": {
+        "name": "Bright Turquoise",
+        "hex": "#00A6A6"
+      },
+      "roof": "thatch",
+      "edge_trim": "zigzag",
+      "windows": "round",
+      "motif": "sun",
+      "extras": "acacia_trees",
+      "door": "round",
+      "tag_text": "Wild Wishes"
+    },
+    {
+      "id": "tidepool_hut",
+      "name": "Tidepool Hut",
+      "theme": "cheerful seaside escape",
+      "for": "beach families, holiday hosts, coastal shops and summer birthday buyers",
+      "why": "Fresh aqua walls, foamy white details and a tiny coral accent give it instant holiday energy without looking overly themed.",
+      "base": {
+        "name": "Ocean Aqua",
+        "hex": "#19A7A0"
+      },
+      "detail": {
+        "name": "Bright White",
+        "hex": "#FFFFFF"
+      },
+      "accent": {
+        "name": "Coral Orange",
+        "hex": "#FF6F61"
+      },
+      "roof": "planks",
+      "edge_trim": "scallops",
+      "windows": "square_cross",
+      "motif": "shell",
+      "extras": "palm_trees",
+      "door": "square",
+      "tag_text": "Beach Days"
+    },
+    {
+      "id": "mossbell_nook",
+      "name": "Mossbell Nook",
+      "theme": "gentle woodland fairy hideaway",
+      "for": "imaginative children, fairy-garden fans and nature-themed gift buyers",
+      "why": "Leaf windows, mushroom companions and rounded storybook shapes make the tiny house feel magical while remaining original and modern.",
+      "base": {
+        "name": "Forest Green",
+        "hex": "#2F5D3A"
+      },
+      "detail": {
+        "name": "Warm Cream",
+        "hex": "#F3E3C3"
+      },
+      "accent": {
+        "name": "Berry Pink",
+        "hex": "#E83E8C"
+      },
+      "roof": "scallops",
+      "edge_trim": "scallops",
+      "windows": "round",
+      "motif": "leaf",
+      "extras": "mushrooms",
+      "door": "round",
+      "tag_text": "Magic Lives"
+    },
+    {
+      "id": "cactus_glow",
+      "name": "Cactus Glow",
+      "theme": "sunny desert adobe home",
+      "for": "cactus collectors, Southwest-style décor fans and cheerful housewarming shoppers",
+      "why": "Terracotta, turquoise and bold sun geometry photograph beautifully and feel equally suited to toys, desks and market displays.",
+      "base": {
+        "name": "Terracotta",
+        "hex": "#C65D3B"
+      },
+      "detail": {
+        "name": "Ivory",
+        "hex": "#F2E6C9"
+      },
+      "accent": {
+        "name": "Electric Turquoise",
+        "hex": "#00B8B0"
+      },
+      "roof": "tiles",
+      "edge_trim": "zigzag",
+      "windows": "arched",
+      "motif": "sun",
+      "extras": "cacti",
+      "door": "arched",
+      "tag_text": "Hello Sunshine"
+    },
+    {
+      "id": "bloomday_cottage",
+      "name": "Bloomday Cottage",
+      "theme": "spring celebration cottage",
+      "for": "Easter baskets, birthdays, new-baby gifts and spring market shoppers",
+      "why": "The lilac-and-white contrast, heart-shaped light holes and sunny accent make it personal, giftable and useful beyond one holiday.",
+      "base": {
+        "name": "Deep Lilac",
+        "hex": "#7151A8"
+      },
+      "detail": {
+        "name": "Pearl White",
+        "hex": "#FAF7F0"
+      },
+      "accent": {
+        "name": "Sunshine Yellow",
+        "hex": "#FFD23F"
+      },
+      "roof": "tiles",
+      "edge_trim": "scallops",
+      "windows": "square_cross",
+      "motif": "heart",
+      "extras": "mushrooms",
+      "door": "arched",
+      "tag_text": "Happy Day"
+    }
+  ]
+}

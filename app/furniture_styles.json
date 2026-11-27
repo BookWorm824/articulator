@@ -1,0 +1,233 @@
+{
+  "_about": "Dollhouse furniture looks written by ChatGPT (art director) on 21 November 2026, one for each house style in dollhouse_styles.json (research/rich-looks-chatgpt.json). 'wanted' is the full design it asked for; the furniture maker builds what it can of it so far.",
+  "looks": [
+    {
+      "house_id": "hearthstone_storybook_cottage",
+      "name": "Hearthstone Storybook furniture",
+      "why": "A large steep roof, half-timbering, stone base and flower boxes create the familiar storybook silhouette buyers love. Four visible depth levels—render, raised beams, chunky casings and boxes, then deep eaves—produce strong shadows. Cream repeats on walls and window frames, chestnut repeats on beams and floors, and terracotta repeats on the roof, door and shutters.",
+      "body": {
+        "name": "Cottage Cream",
+        "hex": "#E8D9B9"
+      },
+      "fronts": {
+        "name": "Dusty Sage",
+        "hex": "#84927A"
+      },
+      "top": {
+        "name": "Honey Oak",
+        "hex": "#B77A45"
+      },
+      "knobs": {
+        "name": "Antique Brass",
+        "hex": "#A47C42"
+      },
+      "bedding": {
+        "name": "Dusty Sage",
+        "hex": "#84927A"
+      },
+      "legs": "plinth",
+      "fronts_style": "framed",
+      "pull": "round_knob",
+      "wanted": {
+        "furniture_edges": "soft_2mm",
+        "furniture_legs": "turned_pegs",
+        "furniture_fronts_style": "arched_panel",
+        "furniture_pull": "cup_pull",
+        "furniture_top_edge": "bullnose_with_shadow_groove",
+        "crown": true,
+        "bedding_style": "quilted_with_sheet",
+        "headboard": "posts_with_finials"
+      }
+    },
+    {
+      "house_id": "sunbeam_toddler_playhouse",
+      "name": "Sunbeam Toddler furniture",
+      "why": "Short, friendly proportions, cloud-soft furniture and oversized openings make this playful without using harsh primary colours. Clapboard, projecting corner boards, thick window surrounds and boxes sit beneath medium eaves for four shadow depths. Butter yellow repeats on walls and bedding, white repeats on trim and furniture, and mint repeats on the roof, door and shutters.",
+      "body": {
+        "name": "Soft White",
+        "hex": "#F1EDE2"
+      },
+      "fronts": {
+        "name": "Pastel Mint",
+        "hex": "#83B9A4"
+      },
+      "top": {
+        "name": "Pale Birch",
+        "hex": "#CDAE7D"
+      },
+      "knobs": {
+        "name": "Soft Gold",
+        "hex": "#C2A05B"
+      },
+      "bedding": {
+        "name": "Soft Butter Yellow",
+        "hex": "#E7C96B"
+      },
+      "legs": "plinth",
+      "fronts_style": "framed",
+      "pull": "round_knob",
+      "wanted": {
+        "furniture_edges": "chunky_4mm",
+        "furniture_legs": "short_round_pegs",
+        "furniture_fronts_style": "inset_recessed_panel",
+        "furniture_pull": "mushroom_knob",
+        "furniture_top_edge": "rounded",
+        "crown": false,
+        "bedding_style": "tufted",
+        "headboard": "scallop"
+      }
+    },
+    {
+      "house_id": "driftwood_terrace_house",
+      "name": "Driftwood Terrace furniture",
+      "why": "Offset flat-roof blocks, smooth render and a slatted accent zone give this terrace house an architectural silhouette. Recessed wall planes, deep window frames, projecting sills and crisp roof slabs create shadow without fussy ornament. Sand repeats on walls and trim, blue-grey repeats on accent blocks and floors, and charcoal repeats on roof edges, doors and window frames.",
+      "body": {
+        "name": "Warm White",
+        "hex": "#E9E5DA"
+      },
+      "fronts": {
+        "name": "Coastal Blue Grey",
+        "hex": "#6F8990"
+      },
+      "top": {
+        "name": "Light Driftwood",
+        "hex": "#B59D7A"
+      },
+      "knobs": {
+        "name": "Brushed Silver",
+        "hex": "#A8ADB0"
+      },
+      "bedding": {
+        "name": "Warm Sand",
+        "hex": "#D8C9AB"
+      },
+      "legs": "plinth",
+      "fronts_style": "plain",
+      "pull": "finger_groove",
+      "wanted": {
+        "furniture_edges": "soft_2mm",
+        "furniture_legs": "tapered_splayed_pegs",
+        "furniture_fronts_style": "inset_plain",
+        "furniture_pull": "finger_groove",
+        "furniture_top_edge": "square_overhang",
+        "crown": false,
+        "bedding_style": "plain_soft",
+        "headboard": "rounded_panel"
+      }
+    },
+    {
+      "house_id": "plumrose_victorian_townhouse",
+      "name": "Plumrose Victorian furniture",
+      "why": "A tall narrow façade, steep varied gables, arched windows and stone base give collectors a display-worthy silhouette. Brick, raised belt courses, moulded window hoods and deep eaves form four distinct shadow layers. Muted mauve repeats on walls and furniture, cream repeats on trim and window details, and deep plum repeats on the roof, door and shutters.",
+      "body": {
+        "name": "Dusty Mauve",
+        "hex": "#9B7482"
+      },
+      "fronts": {
+        "name": "Ivory Cream",
+        "hex": "#E7D8BA"
+      },
+      "top": {
+        "name": "Dark Walnut",
+        "hex": "#5A392B"
+      },
+      "knobs": {
+        "name": "Antique Brass",
+        "hex": "#9A7138"
+      },
+      "bedding": {
+        "name": "Deep Plum",
+        "hex": "#573B50"
+      },
+      "legs": "plinth",
+      "fronts_style": "framed",
+      "pull": "round_knob",
+      "wanted": {
+        "furniture_edges": "soft_2mm",
+        "furniture_legs": "turned_pegs",
+        "furniture_fronts_style": "raised_bevel_panel",
+        "furniture_pull": "cup_pull",
+        "furniture_top_edge": "bullnose_with_shadow_groove",
+        "crown": true,
+        "bedding_style": "quilted_with_sheet",
+        "headboard": "arch"
+      }
+    },
+    {
+      "house_id": "quiet_birch_japandi_house",
+      "name": "Quiet Birch furniture",
+      "why": "A low wide form, deep eaves, vertical boards and large framed windows feel serene but substantial. Board faces, bold inset frames, projecting sills and the heavy roof edge provide four restrained depth changes. Off-white repeats on wall panels and trim, charcoal repeats on roof and structural accents, and birch repeats on floors, the entry deck and door.",
+      "body": {
+        "name": "Muted Sage",
+        "hex": "#8E9A87"
+      },
+      "fronts": {
+        "name": "Soft Off White",
+        "hex": "#E7E2D3"
+      },
+      "top": {
+        "name": "Natural Birch",
+        "hex": "#C9A978"
+      },
+      "knobs": {
+        "name": "Matte Charcoal",
+        "hex": "#49443D"
+      },
+      "bedding": {
+        "name": "Warm Oatmeal",
+        "hex": "#CFC2A7"
+      },
+      "legs": "plinth",
+      "fronts_style": "plain",
+      "pull": "finger_groove",
+      "wanted": {
+        "furniture_edges": "chunky_4mm",
+        "furniture_legs": "short_round_pegs",
+        "furniture_fronts_style": "inset_plain",
+        "furniture_pull": "pill_bar",
+        "furniture_top_edge": "rounded",
+        "crown": false,
+        "bedding_style": "plain_soft",
+        "headboard": "rounded_panel"
+      }
+    },
+    {
+      "house_id": "mossbell_fairy_cottage",
+      "name": "Mossbell Fairy furniture",
+      "why": "Mixed crooked peaks, bark-like boards, round windows and leaf-filled boxes make this cottage feel grown from the forest. Textured walls, chunky round frames, projecting boxes and deep uneven eaves build four strong shadow levels. Mushroom cream repeats on walls and trim, moss green repeats on accents and floors, and russet brown repeats on roofs, doors and shutters.",
+      "body": {
+        "name": "Moss Green",
+        "hex": "#667651"
+      },
+      "fronts": {
+        "name": "Mushroom Cream",
+        "hex": "#D8CBAE"
+      },
+      "top": {
+        "name": "Forest Walnut",
+        "hex": "#684735"
+      },
+      "knobs": {
+        "name": "Aged Copper",
+        "hex": "#9A6546"
+      },
+      "bedding": {
+        "name": "Muted Berry",
+        "hex": "#8A5964"
+      },
+      "legs": "panel_sides",
+      "fronts_style": "two_grooves",
+      "pull": "round_knob",
+      "wanted": {
+        "furniture_edges": "chunky_4mm",
+        "furniture_legs": "panel_sides_arched",
+        "furniture_fronts_style": "beadboard",
+        "furniture_pull": "mushroom_knob",
+        "furniture_top_edge": "bullnose_with_shadow_groove",
+        "crown": true,
+        "bedding_style": "tufted",
+        "headboard": "scallop"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+numpy
+scipy
+trimesh
+manifold3d
+fast-simplification
+scikit-image
+embreex
+build123d
+ruamel.yaml
+fastapi
+uvicorn
+uharfbuzz
+ezdxf
+fonttools
+pillow
+svgelements

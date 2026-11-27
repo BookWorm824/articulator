@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260" width="200" height="260">
+  <!-- Articulator's own sample drawing: a little rocket -->
+  <path d="M40 200 L60 150 L60 205 Z M160 200 L140 150 L140 205 Z" fill="#e63946" stroke="#1d1d1d" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M100 18 C135 50 145 100 140 205 L60 205 C55 100 65 50 100 18 Z" fill="#f1f1f1" stroke="#1d1d1d" stroke-width="6"/>
+  <path d="M100 18 C118 34 128 52 133 72 L67 72 C72 52 82 34 100 18 Z" fill="#e63946" stroke="#1d1d1d" stroke-width="5"/>
+  <circle cx="100" cy="115" r="22" fill="#4ea8de" stroke="#1d1d1d" stroke-width="6"/>
+  <path d="M78 210 C80 235 92 248 100 255 C108 248 120 235 122 210 Z" fill="#ffb703" stroke="#1d1d1d" stroke-width="4"/>
+</svg>

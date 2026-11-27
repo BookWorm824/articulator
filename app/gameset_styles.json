@@ -1,0 +1,299 @@
+{
+  "_about": "Games-in-a-box looks written by ChatGPT (art director) on 22 November 2026 from research/ideas-from-reels.md (principles, not copies). Edit by hand if you like. box_plan, badge and lid_edge added from ChatGPT's art-direction notes on the second pass (22 November 2026).",
+  "looks": [
+    {
+      "id": "biscuit_tin",
+      "name": "Biscuit Tin",
+      "set_name": "Bake Shop",
+      "theme": "warm bakery biscuits",
+      "for": "young food-play fans and cosy kitchen-gift shoppers",
+      "why": "The convincing crumb texture, chocolate-chip pips and mint tin-style box make a familiar game look delicious and instantly giftable.",
+      "tile": {
+        "name": "Biscuit Tan",
+        "hex": "#D2A56D"
+      },
+      "pip": {
+        "name": "Chocolate Brown",
+        "hex": "#553326"
+      },
+      "accent": {
+        "name": "Mint Green",
+        "hex": "#79B99A"
+      },
+      "box": {
+        "name": "Pale Mint",
+        "hex": "#B9DDCB"
+      },
+      "words": {
+        "name": "Dark Chocolate",
+        "hex": "#3B241C"
+      },
+      "tile_shape": "biscuit",
+      "texture": "crumbs",
+      "pip_shape": "chip",
+      "divider": "groove",
+      "piece_a": "cookie",
+      "piece_b": "heart",
+      "memory": [
+        "cookie",
+        "strawberry",
+        "lemon",
+        "heart",
+        "star",
+        "flower",
+        "mushroom",
+        "bee"
+      ],
+      "box_style": "scallops",
+      "lid_motif": "cookie",
+      "box_plan": "tin",
+      "badge": "cloud",
+      "lid_edge": "crimp"
+    },
+    {
+      "id": "sunset_safari",
+      "name": "Sunset Safari",
+      "set_name": "Safari",
+      "theme": "sunny African savanna",
+      "for": "animal-loving children, nursery gifts and adventurous families",
+      "why": "Earthy Montessori-style colours, track-like pips and a crate-effect box give it strong gender-neutral gift appeal.",
+      "tile": {
+        "name": "Savanna Sand",
+        "hex": "#D8B16A"
+      },
+      "pip": {
+        "name": "Charcoal Black",
+        "hex": "#30332B"
+      },
+      "accent": {
+        "name": "Burnt Orange",
+        "hex": "#C65E36"
+      },
+      "box": {
+        "name": "Olive Green",
+        "hex": "#707A48"
+      },
+      "words": {
+        "name": "Warm Cream",
+        "hex": "#FFF0CF"
+      },
+      "tile_shape": "plank",
+      "texture": "sand_ripples",
+      "pip_shape": "paw",
+      "divider": "dotted",
+      "piece_a": "elephant",
+      "piece_b": "acacia",
+      "memory": [
+        "elephant",
+        "acacia",
+        "sun",
+        "paw",
+        "bee",
+        "leaf",
+        "turtle",
+        "flower"
+      ],
+      "box_style": "planks",
+      "lid_motif": "elephant",
+      "box_plan": "crate",
+      "badge": "tag",
+      "lid_edge": "bumpers"
+    },
+    {
+      "id": "rock_pool",
+      "name": "Rock Pool",
+      "set_name": "Tide Pool",
+      "theme": "seaside rock-pool treasures",
+      "for": "beach-loving families, coastal shops and summer birthday buyers",
+      "why": "Shell details, rippled surfaces and fresh sea-glass colours create a tactile holiday souvenir that works year-round.",
+      "tile": {
+        "name": "Seafoam",
+        "hex": "#A8DADC"
+      },
+      "pip": {
+        "name": "Deep Navy",
+        "hex": "#173C59"
+      },
+      "accent": {
+        "name": "Coral",
+        "hex": "#F06B5B"
+      },
+      "box": {
+        "name": "Ocean Teal",
+        "hex": "#176B70"
+      },
+      "words": {
+        "name": "Shell White",
+        "hex": "#FFF5DE"
+      },
+      "tile_shape": "pebble",
+      "texture": "sand_ripples",
+      "pip_shape": "shell",
+      "divider": "wavy",
+      "piece_a": "shell",
+      "piece_b": "starfish",
+      "memory": [
+        "shell",
+        "starfish",
+        "fish",
+        "turtle",
+        "moon",
+        "sun",
+        "flower",
+        "heart"
+      ],
+      "box_style": "stripes",
+      "lid_motif": "starfish",
+      "box_plan": "rock",
+      "badge": "shell",
+      "lid_edge": "rolled"
+    },
+    {
+      "id": "little_beetles",
+      "name": "Little Beetles",
+      "set_name": "Bug Garden",
+      "theme": "cheerful garden minibeasts",
+      "for": "preschool nature fans, gardeners' children and spring-market shoppers",
+      "why": "Bold bug spots, flower shapes and a leafy scalloped box feel playful, educational and especially suited to spring gifting.",
+      "tile": {
+        "name": "Butter Cream",
+        "hex": "#F2E3B6"
+      },
+      "pip": {
+        "name": "Forest Green",
+        "hex": "#24513A"
+      },
+      "accent": {
+        "name": "Ladybird Red",
+        "hex": "#D94A3D"
+      },
+      "box": {
+        "name": "Sage Green",
+        "hex": "#91A77A"
+      },
+      "words": {
+        "name": "Soft White",
+        "hex": "#FFF8E7"
+      },
+      "tile_shape": "scalloped",
+      "texture": "dots",
+      "pip_shape": "spot",
+      "divider": "vine",
+      "piece_a": "ladybird",
+      "piece_b": "flower",
+      "memory": [
+        "ladybird",
+        "flower",
+        "bee",
+        "leaf",
+        "mushroom",
+        "strawberry",
+        "sun",
+        "heart"
+      ],
+      "box_style": "dots",
+      "lid_motif": "ladybird",
+      "box_plan": "planter",
+      "badge": "leaf",
+      "lid_edge": "scallops"
+    },
+    {
+      "id": "snowy_snug",
+      "name": "Snowy Snug",
+      "set_name": "Winter",
+      "theme": "cosy knitted winter",
+      "for": "Christmas shoppers, cabin-loving families and seasonal market buyers",
+      "why": "A quilt-like surface, crisp snow symbols and berry-and-ice colours make it feel festive without relying on a particular character.",
+      "tile": {
+        "name": "Snow White",
+        "hex": "#F3F5F0"
+      },
+      "pip": {
+        "name": "Midnight Blue",
+        "hex": "#29415F"
+      },
+      "accent": {
+        "name": "Berry Red",
+        "hex": "#B63C58"
+      },
+      "box": {
+        "name": "Ice Blue",
+        "hex": "#9CC8D8"
+      },
+      "words": {
+        "name": "Pure White",
+        "hex": "#FFFFFF"
+      },
+      "tile_shape": "rounded",
+      "texture": "quilted",
+      "pip_shape": "star",
+      "divider": "wavy",
+      "piece_a": "snowflake",
+      "piece_b": "tree",
+      "memory": [
+        "snowflake",
+        "tree",
+        "star",
+        "moon",
+        "heart",
+        "mushroom",
+        "paw",
+        "cookie"
+      ],
+      "box_style": "stripes",
+      "lid_motif": "snowflake",
+      "box_plan": "rounded",
+      "badge": "ticket",
+      "lid_edge": "rolled"
+    },
+    {
+      "id": "picnic_pips",
+      "name": "Picnic Pips",
+      "set_name": "Fruit Picnic",
+      "theme": "bright summer fruit picnic",
+      "for": "colour-loving families, summer fairs and cheerful housewarming gifts",
+      "why": "Seed pips, juicy fruit icons and gingham-like stripes give the set an upbeat market-stall look with excellent shelf visibility.",
+      "tile": {
+        "name": "Watermelon Pink",
+        "hex": "#F27F7D"
+      },
+      "pip": {
+        "name": "Rind Green",
+        "hex": "#245B45"
+      },
+      "accent": {
+        "name": "Picnic Navy",
+        "hex": "#284B63"
+      },
+      "box": {
+        "name": "Lemon Yellow",
+        "hex": "#F2CF5B"
+      },
+      "words": {
+        "name": "Crisp White",
+        "hex": "#FFFFFF"
+      },
+      "tile_shape": "rounded",
+      "texture": "smooth",
+      "pip_shape": "seed",
+      "divider": "dotted",
+      "piece_a": "strawberry",
+      "piece_b": "lemon",
+      "memory": [
+        "strawberry",
+        "lemon",
+        "flower",
+        "bee",
+        "sun",
+        "leaf",
+        "heart",
+        "cookie"
+      ],
+      "box_style": "stripes",
+      "lid_motif": "strawberry",
+      "box_plan": "tin",
+      "badge": "ticket",
+      "lid_edge": "scallops"
+    }
+  ]
+}
