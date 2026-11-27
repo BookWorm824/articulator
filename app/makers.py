@@ -1550,7 +1550,7 @@ def catalogue():
 
 
 THUMBS = Path(__file__).resolve().parent.parent / "thumbs"
-THUMB_VERSION = 26                     # bump when the pictures are drawn differently, so old ones are drawn again
+THUMB_VERSION = 28                     # bump when the pictures are drawn differently, so old ones are drawn again
 THUMB_LOOK = {1: "#d6b083", 2: "#3b2a1e", 3: "#2a5bd7"}          # laser designs: wood, engraving, score lines
 
 
@@ -2072,7 +2072,7 @@ from . import pictures  # noqa: E402,F401  Batch 4: pictures and photos
 from . import games  # noqa: E402,F401  Batch 5: games and puzzles
 from . import holders  # noqa: E402,F401  Batch 6: holders that fit real things
 from . import workshop  # noqa: E402,F401  Batch 7: workshop tools
-from . import party, more_gifts, gridbins, fidgets, more_boxes, more_pictures, more_toys, splitter, laser_tools, textures, more_holders, wearables, marble, modular, tricks, slotted, cutters, ball_lamp, pendant, flappers, scenes, extras, dollhouse, furniture, kitcard, gameset, chess, lampshade, relief, wordshape, dough_kit, wrapwing  # noqa: E402,F401  extras: party glasses, tote charms, earrings, bookmarks, clocks, grid storage
+from . import party, more_gifts, gridbins, fidgets, more_boxes, more_pictures, more_toys, splitter, laser_tools, textures, more_holders, wearables, marble, modular, tricks, slotted, cutters, ball_lamp, pendant, flappers, scenes, extras, dollhouse, furniture, kitcard, gameset, chess, lampshade, relief, wordshape, dough_kit, wrapwing, shop_goods  # noqa: E402,F401  extras: party glasses, tote charms, earrings, bookmarks, clocks, grid storage
 
 
 # Big toys: choose your printer's bed, and anything bigger than it is cut to fit, with dovetails (app/bedfit.py)

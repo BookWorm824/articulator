@@ -20,10 +20,13 @@ import numpy as np
 from . import makers, text2d
 from .makers import CS, CHECK, CHOICE, FONT, MM, SLOT, TEXT, F, Made, extrude, when
 
+M = manifold3d.Manifold
+
 GROUP = "Laser helpers"
 EVENODD = manifold3d.FillRule.EvenOdd
 SAMPLES_DIR = Path(__file__).resolve().parent / "laser_samples"
-SAMPLES = {"heart_tag": "Sample: heart tag", "stand": "Sample: slot-together stand (3 mm)"}
+SAMPLES = {"heart_tag": "Sample: heart tag", "stand": "Sample: slot-together stand (3 mm)",
+           "ornaments": "Sample: six Christmas ornaments (55 mm, with hanging holes)"}
 _NAME = r"[A-Za-z0-9_\- .()]+"
 PX_MM = 25.4 / 96.0
 
@@ -255,6 +258,48 @@ def _carry(made, found):
 # ----------------------------------------------------------------------------
 # Laser file to 3D print
 # ----------------------------------------------------------------------------
+def _as_tray(s, found, made):
+    """The outline made into a trinket tray: a floor, walls with a rounded rim, and the engraving set flush into the floor in a
+    second colour. Holes in the outline (a tag's hole) are filled; it is sized by its width."""
+    outer = [r for r in found["cut"].to_polygons() if _area(r) > 0]
+    outline = CS(outer, manifold3d.FillRule.Positive) if outer else found["cut"]
+    b = outline.bounds()
+    k = s.get("tray_w", 90.0) / max(b[2] - b[0], 1e-6)
+    mid = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    outline = outline.translate((-mid[0], -mid[1])).scale((k, k))
+    eng = (found["engrave"] ^ found["cut"]).translate((-mid[0], -mid[1])).scale((k, k))
+    j = manifold3d.JoinType.Round
+    outline = outline.offset(4.0, j, 2.0, 48).offset(-4.0, j, 2.0, 48)       # sharp inside points (a heart's dip) rounded off
+    floor, wall_h, wall = 3.0, s.get("tray_h", 9.0), 2.4
+    H = floor + wall_h
+    inner = outline.offset(-wall, manifold3d.JoinType.Round)
+    if inner.is_empty() or inner.area() < 50:
+        made.warnings.append("That outline is too small or too thin to make a tray. Make it wider, or choose flat pieces.")
+        return made
+    tray = makers.soft_extrude(outline, H, 0.0, 1.2) - extrude(inner, H + 1, floor)
+    tray = makers.round_top(tray, outline - inner, H, 1.0)                                  # a softly rounded rim, inside and out
+    if not eng.is_empty() and s["engrave"] != "skip":
+        eng = eng ^ inner.offset(-1.0, manifold3d.JoinType.Round)
+        if not eng.is_empty():
+            depth = max(0.4, min(s["depth"], 1.2))
+            tray = tray - extrude(eng, depth + 0.01, floor - depth)
+            made.add(s["engrave_slot"], extrude(eng, depth, floor - depth), "inlay")
+            made.notes.append(f"The engraving is set flush into the floor, {depth:g} mm deep, in filament {s['engrave_slot']}: "
+                              f"a colour change at {floor - depth:g} mm.")
+    made.solids.insert(0, (s["slot"], tray, "tray"))
+    bb = tray.bounding_box()
+    made.notes.insert(0, f"A tray {bb[3] - bb[0]:.0f} x {bb[4] - bb[1]:.0f} mm, {H:g} mm tall, from your outline: a {floor:g} mm floor "
+                         f"and {wall:g} mm walls with a rounded rim. Print it standing on its floor, no supports.")
+    made.view = 0.5
+    return made
+
+
+def _area(ring):
+    import numpy as np
+    r = np.asarray(ring, dtype=float)
+    return 0.5 * float(np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1]))
+
+
 def laser_to_3d(s, output, folder=None, bed=None):
     made = Made()
     try:
@@ -266,9 +311,11 @@ def laser_to_3d(s, output, folder=None, bed=None):
     if cut.is_empty():
         made.warnings.append("I couldn't find any closed outlines to cut in that file, so there is nothing to print.")
         return made
+    if s.get("make", "pieces") == "tray":
+        return _as_tray(s, found, made)
     t = s["thickness"]
     pieces = cut.decompose()
-    body = extrude(cut, t)
+    body = M.batch_boolean([makers.soft_extrude(p, t, 0.0, min(0.6, t * 0.3)) for p in pieces], manifold3d.OpType.Add)   # soft top edges
     made.notes.append(f"{len(pieces)} piece{'s' if len(pieces) != 1 else ''}, {size_words(cut)} in all, {t:g} mm thick.")
     eng = found["engrave"] ^ cut
     if not eng.is_empty() and s["engrave"] != "skip":
@@ -352,6 +399,7 @@ def thickness_resizer(s, output, folder=None, bed=None):
         made.warnings.append(str(e))
         return made
     old, new = s["old"], s["new"]
+    original = found["cut"]
     before = size_words(found["cut"]) if not found["cut"].is_empty() else "empty"
     if s["how"] == "scale":
         found = _scaled(found, new / old)
@@ -372,6 +420,20 @@ def thickness_resizer(s, output, folder=None, bed=None):
         made.notes.append("Only slots (notches and slot holes) change. Finger joints on box edges need the whole box remade: "
                           "use the finger-joint box maker with the new thickness, or Scale everything.")
     _carry(made, found)
+    # the picture: the pieces as they were (made for the old material) above, and as they are now (for the new one) below,
+    # as real slabs of wood, so the thicker material and the wider slots show
+    if not original.is_empty() and not found["cut"].is_empty():
+        shown = makers.laser_preview(made, new)
+        ob, nb = original.bounds(), found["cut"].bounds()
+        up = (nb[3] - nb[1]) + 22.0
+        shown.append((1, extrude(original.translate((nb[0] - ob[0], nb[1] - ob[1] + up)), old), "as it was"))
+        for words, y in ((f"MADE FOR {old:g} mm", up + (ob[3] - ob[1]) + 4.0), (f"NOW FITS {new:g} mm", -12.0)):
+            label = text2d.text_shape(words, "Arial Black", 7.0)
+            if not label.is_empty():
+                lb = label.bounds()
+                shown.append((2, extrude(label.translate((nb[0] - lb[0], nb[1] + y - lb[1])), 0.6), "label (not cut)"))
+        made.preview = shown
+        made.view = 0.25
     return made
 
 
@@ -451,7 +513,9 @@ def nesting(s, output, folder=None, bed=None):
     copies = int(s["copies"])
     shapes = [parts[i % len(parts)]["cut"] for i in range(len(parts) * copies)]
     turns = {"none": [0], "quarter": [0, 90, 180, 270], "any": list(range(0, 360, 15))}[s["turn"]]
-    placed, too_big, n_sheets = nest_pieces(shapes, s["sheet_w"], s["sheet_h"], s["gap"], turns)
+    edge = float(s.get("edge", 0.0))                  # a margin round each sheet (clamps and warped edges)
+    placed, too_big, n_sheets = nest_pieces(shapes, s["sheet_w"] - 2 * edge, s["sheet_h"] - 2 * edge, s["gap"], turns)
+    placed = [(k, i, deg, (x + edge, y + edge)) for k, i, deg, (x, y) in placed]
     step = s["sheet_w"] + 20.0
     for k, i, deg, (x, y) in placed:
         part = parts[i % len(parts)]
@@ -611,7 +675,10 @@ TEMPLATES = {
     "laser_to_3d": {
         "title": "Laser file to 3D print", "group": GROUP, "outputs": ["3d"], "build": laser_to_3d, "needs_folder": True,
         "about": "Turn a laser file (SVG or DXF) into a 3D print: the cut pieces pulled up to a thickness, engraving raised or sunk.",
-        "fields": [F("file", "Laser file", "vector", "sample:heart_tag"), MM("thickness", "Thickness", 3, 0.6, 30, step=0.2),
+        "fields": [F("file", "Laser file", "vector", "sample:heart_tag"),
+                   CHOICE("make", "Make", "tray", {"tray": "A trinket tray from the outline", "pieces": "Flat pieces, as they'd be cut"}),
+                   when(MM("tray_w", "Tray width", 90, 30, 250), make=["tray"]), when(MM("tray_h", "Tray wall height", 9, 3, 60), make=["tray"]),
+                   when(MM("thickness", "Thickness", 3, 0.6, 30, step=0.2), make=["pieces"]),
                    CHOICE("engrave", "Engraving", "raised", {"raised": "Raised, in a second colour", "sunk": "Sunk into the top", "skip": "Leave it out"}),
                    when(MM("depth", "How deep or high the engraving is", 0.6, 0.2, 3, step=0.1), engrave=["raised", "sunk"]),
                    CHOICE("score", "Score lines", "groove", {"groove": "Thin grooves", "skip": "Leave them out"}),
@@ -628,9 +695,9 @@ TEMPLATES = {
     "nesting": {
         "title": "Nesting", "group": GROUP, "outputs": ["laser"], "build": nesting, "needs_folder": True,
         "about": "Lay the pieces of a laser file onto sheets of your material, turned to fit, to waste less.",
-        "fields": [F("file", "Laser file", "vector", "sample:heart_tag"), F("copies", "How many of each", "number", 6, min=1, max=60, step=1),
-                   MM("sheet_w", "Sheet width", 300, 30, 1500, step=5), MM("sheet_h", "Sheet height", 200, 30, 1500, step=5),
-                   MM("gap", "Gap between pieces", 2, 0, 20, step=0.5),
+        "fields": [F("file", "Laser file", "vector", "sample:ornaments"), F("copies", "How many of each", "number", 1, min=1, max=60, step=1),
+                   MM("sheet_w", "Sheet width", 180, 30, 1500, step=5), MM("sheet_h", "Sheet height", 120, 30, 1500, step=5),
+                   MM("gap", "Gap between pieces", 2, 0, 20, step=0.5), MM("edge", "Keep clear of the sheet's edge", 4, 0, 30, step=0.5),
                    CHOICE("turn", "Turn pieces to fit", "quarter", {"none": "No", "quarter": "Quarter turns", "any": "Any angle (slower)"})],
     },
     "birdhouse": {

@@ -222,9 +222,9 @@
   "flexi_creature": "playful_pop",
   "trinket_dish": "quiet_nature",
   "potion_bottle": "playful_pop",
-  "model_splitter": "workshop",
-  "colour_splitter": "workshop",
-  "laser_to_3d": "workshop",
+  "model_splitter": "playful_pop",
+  "colour_splitter": "playful_pop",
+  "laser_to_3d": "quiet_nature",
   "birdhouse": "festive_glow",
   "texture_studio": "quiet_nature",
   "gridwall": "workshop",
@@ -507,10 +507,13 @@
   ],
   "model_splitter": [
    1,
-   2
+   2,
+   3,
+   4,
+   5,
+   6
   ],
   "colour_splitter": [
-   3,
    1,
    2
   ],
@@ -652,6 +655,11 @@
     "5": 4,
     "6": 5,
     "7": 2
+   }
+  },
+  "laser_to_3d": {
+   "slots": {
+    "2": 2
    }
   }
  }

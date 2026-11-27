@@ -1288,9 +1288,22 @@ def colouring_kit(s, output):
     pitch_y = max(size_of(p[0])[1] for p in pieces) + s["gap"]
     for i, (shape, inside, label) in enumerate(pieces):
         dx, dy = (i % cols) * pitch_x, -(i // cols) * pitch_y
-        made.cut(shape.translate((dx, dy)))
+        hole = CS()
+        if s.get("hole", True):                       # a hanging hole near the top, if there is room for it
+            b = shape.bounds()
+            for down in (6.0, 9.0, 12.0):
+                spot = CS.circle(1.75, 32).translate(((b[0] + b[2]) / 2, b[3] - down))
+                if (spot - shape.offset(-2.0, ROUND)).is_empty():
+                    hole = spot
+                    break
+        made.cut((shape - hole).translate((dx, dy)) if not hole.is_empty() else shape.translate((dx, dy)))
         if s["lines"]:
-            made.cut(inside.translate((dx, dy)), "score")
+            line_in = inside - hole.offset(2.5, ROUND) if not hole.is_empty() else inside
+            if s.get("line_how", "engrave") == "engrave":     # one bold line to colour up to (a score line cuts two)
+                ring = line_in.offset(0.45, ROUND) - line_in.offset(-0.45, ROUND)
+                made.cut(ring.translate((dx, dy)), "engrave")
+            else:
+                made.cut(line_in.translate((dx, dy)), "score")
         if not label.is_empty():
             made.cut(label.translate((dx, dy)), "score" if s["label"] == "score" else "engrave")
     if s["frame"]:
@@ -1494,13 +1507,15 @@ TEMPLATES = {
                    SLOT("base_slot", "Board colour", 5), SLOT("letter_slot", "Words colour", 1), SLOT("peg_slot", "Peg colour", 4)]},
     "colouring_kit": {
         "title": "Colouring kit", "group": "Laser only", "outputs": ["laser"], "build": colouring_kit,
-        "about": "A sheet of shapes to cut out, with a scored line inside each for children to colour or paint. Names on them if you like.",
+        "about": "Wooden shapes to cut out for children to colour or paint: a bold engraved line inside each, a hanging hole for the tree, names if you like, in a pop-out sheet.",
         "fields": [CHOICE("set", "Shapes", "christmas", {k: v[0] for k, v in KIT_SETS.items()}), F("count", "How many", "number", 8, min=1, max=40, step=1),
-                   MM("size", "Each shape's size", 60, 25, 150), F("columns", "Shapes in a row", "number", 4, min=1, max=10, step=1),
-                   MM("gap", "Gap between shapes", 4, 1, 20), CHECK("lines", "A scored line inside each shape", True), MM("border", "Line in from the edge", 4, 1, 15),
+                   MM("size", "Each shape's size", 70, 25, 150), F("columns", "Shapes in a row", "number", 4, min=1, max=10, step=1),
+                   MM("gap", "Gap between shapes", 4, 1, 20), CHECK("lines", "A line inside each shape to colour up to", True),
+                   makers.when(CHOICE("line_how", "The line is", "engrave", {"engrave": "Engraved (one bold line)", "score": "Scored (a thin cut line)"}), lines=[True]),
+                   MM("border", "Line in from the edge", 4, 1, 15), CHECK("hole", "A hanging hole in each", True),
                    TEXT("", label="Names (one per line, optional)", lines=True), FONT("Fredoka Bold"), MM("letter_mm", "Biggest letters", 10, 3, 30),
                    CHOICE("label", "Names are", "score", {"score": "Scored outline (to colour in)", "engrave": "Engraved"}),
-                   CHECK("frame", "Cut a sheet outline round them (pop-out kit)", False)]},
+                   CHECK("frame", "Cut a sheet outline round them (pop-out kit)", True)]},
     "monogram_wreath": {
         "title": "Monogram wreath", "group": "Laser only", "outputs": ["laser"], "build": monogram_wreath,
         "about": "A wreath of leaves round a big initial, with a name below: engrave it on a sign, a board or a box, or cut it out as a round.",

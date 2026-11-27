@@ -132,29 +132,47 @@ def bracket(s, output):
 # Laser only: a slot size tester to find the snug slot for your material
 # ----------------------------------------------------------------------------
 def slot_tester(s, output):
+    """A pocket-sized slot gauge: labelled slots along one edge in small steps round your material's thickness, a hanging hole,
+    rounded corners, and a test piece to push into each slot."""
     made = Made()
     t = s["material"]
     step = s["step"]
     n = int(s["count"])
     widths = [round(t + (i - (n - 1) / 2) * step, 3) for i in range(n)]
-    pitch = max(8.0, t * 3)
-    W = n * pitch + 8
-    H = 34.0
-    comb = CS.square((W, H)).translate((-W / 2, 0))
+    pitch = max(8.5, t * 2.8)
+    margin, hole_room = 8.0, 14.0
+    W = n * pitch + 2 * margin + hole_room
+    H = 45.0
+    deep = 14.0
+    x0 = -W / 2 + margin + hole_room                     # the slots start after the hanging hole
+    gauge = rounded_rect(W, H, 6.0).translate((0, H / 2))
+    gauge = gauge - CS.circle(2.5, 48).translate((-W / 2 + margin + 1.5, H - margin - 1.5))   # a 5 mm hanging hole
     labels = []
     for i, w in enumerate(widths):
-        x = -W / 2 + 4 + i * pitch + pitch / 2
-        comb = comb - CS.square((w, 14)).translate((x - w / 2, H - 14))
-        lab = text2d.text_shape(f"{w:.2f}", "Arial", 3.2)
+        x = x0 + i * pitch + pitch / 2
+        slot = union(CS.square((w, deep)).translate((x - w / 2, H - deep)),
+                     CS.circle(w / 2, 32).translate((x, H - deep)))          # a round-bottomed slot (no sharp corner to crack)
+        gauge = gauge - slot
+        lab = text2d.text_shape(f"{w:.2f}", "Arial Black" if abs(w - t) < 1e-6 else "Arial", 3.0)
         if not lab.is_empty():
-            labels.append(centred(lab).rotate(90).translate((x, 9)))
-    made.cut(comb)
+            labels.append(centred(lab).rotate(90).translate((x, H - deep - 7.5)))
+        if abs(w - t) < 1e-6:                          # the material's own size: a bold mark under it
+            labels.append(CS.square((w + 1.5, 1.2), True).translate((x, H - deep - 15.0)))
+    title = text2d.text_shape(f"SLOT GAUGE  {t:g} mm", "Arial Black", 4.2)
+    if not title.is_empty():
+        tb = title.bounds()
+        labels.append(title.translate((-W / 2 + margin - tb[0], 6.0 - tb[1])))
+    made.cut(gauge)
     if labels:
         made.cut(union(*labels), "engrave")
-    tab = rounded_rect(30, 20, 2)
-    made.cut(tab.translate((0, -16)))
-    made.notes.append(f"Slots from {widths[0]:.2f} to {widths[-1]:.2f} mm wide. Push the little test piece into each: the one that grips "
-                      "without forcing is your slot size. Use it for finger joints and slotted stands (the kerf setting).")
+    coupon = rounded_rect(25.0, 18.0, 3.0).translate((W / 2 - 12.5 - margin, -14.0))
+    made.cut(coupon)
+    clab = text2d.text_shape(f"{t:g}", "Arial Black", 6.0)
+    if not clab.is_empty():
+        made.cut(centred(clab).translate((W / 2 - 12.5 - margin, -14.0)), "engrave")
+    made.notes.append(f"A {W:.0f} x {H:.0f} mm gauge with slots from {widths[0]:.2f} to {widths[-1]:.2f} mm, and a test piece. Push the "
+                      "test piece into each slot: the one that grips without forcing is your slot size. Use it for finger joints and "
+                      "slotted stands (the kerf setting). Hang it by the hole, near the laser.")
     return made
 
 
@@ -176,7 +194,7 @@ TEMPLATES = {
         "title": "Slot size tester", "group": "Laser only", "outputs": ["laser"], "build": slot_tester,
         "about": "A comb of slots in small steps around your material's thickness, labelled, with a test piece: find the snug slot for finger joints.",
         "fields": [MM("material", "Material thickness", 3, 1, 12, step=0.05), MM("step", "Step between slots", 0.05, 0.02, 0.3, step=0.01),
-                   F("count", "How many slots", "number", 9, min=3, max=21, step=1)]},
+                   F("count", "How many slots", "number", 11, min=3, max=21, step=1)]},
 }
 
 
