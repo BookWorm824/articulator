@@ -1890,8 +1890,129 @@ def laser_preview(made, material_mm=3.0):
 # ----------------------------------------------------------------------------
 # Building a maker part: checks, files, and something to look at
 # ----------------------------------------------------------------------------
+# Remembered builds, so the page doesn't wait for the same thing twice: changing only the colour set re-uses the shapes
+# (the print files don't hold colours), and going back to a project, or undoing a change, is instant. Kept in memory
+# (a few, with what's needed to write the files again) and on disk in each project's output folder (the last one per part,
+# with its files), so opening a project after a restart is quick too.
+_BUILT = {}                   # key -> {"result", "made", "ctx", "own_palette"}
+_BUILT_MOST = 4
+_WRITTEN = {}                 # (folder, part id) -> the key its files in output/ were written for
+CACHE_VERSION = 1             # bump when results change shape, so old remembered builds are ignored
+_CODE_STAMP = max((f.stat().st_mtime for f in Path(__file__).parent.glob("*.*") if f.suffix in (".py", ".json")), default=0)
+                              # (an update changes the code: builds remembered before it are made again)
+
+
+def _build_key(resolved, part, folder):
+    """Everything a build depends on except the colour set: the tool, its settings, the printer, the gaps, and the
+    files in the project's folder (pictures and models it may use)."""
+    import hashlib
+    import json as _json
+    from . import calibrate
+    tid = part["template"]
+    s = dict(clean_settings(tid, part["settings"]))
+    s.pop("palette", None)
+    files = []
+    folder = Path(folder)
+    if folder.is_dir():
+        for f in sorted(folder.rglob("*")):
+            rel = f.relative_to(folder).parts
+            if not f.is_file() or rel[0] in ("output", "__pycache__") or f.suffix.lower() in (".yaml", ".yml"):
+                continue
+            st = f.stat()
+            files.append(["/".join(rel), st.st_size, int(st.st_mtime)])
+    stuff = {"v": CACHE_VERSION, "code": [THUMB_VERSION, int(_CODE_STAMP)], "tid": tid, "id": part["id"], "s": s, "out": part["output"],
+             "bed": list(resolved["printer"]["bed"]), "cal": dict(calibrate.current()), "files": files,
+             "project": resolved.get("project")}
+    return hashlib.sha1(_json.dumps(stuff, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _with_colours(entry, part):
+    """A remembered result, fresh for this part's settings and colour set."""
+    result = {**entry["result"], "part": part, "outputs": dict(entry["result"]["outputs"]),
+              "plates": [dict(p) for p in entry["result"]["plates"]]}
+    if not entry["own_palette"] and "palette" in {f["key"] for f in TEMPLATES[part["template"]]["fields"]}:
+        from . import colors, palettes
+        pal = palettes.colours_for(part["template"], clean_settings(part["template"], part["settings"]).get("palette"))
+        result["filaments"] = [pal[i] if i < len(pal) else colors.SLOT_COLORS[i] for i in range(8)]
+    return result
+
+
+def _disk_cache(folder, part):
+    return Path(folder) / "output" / f".{part['id']}_remembered.pkl"
+
+
+def _files_there(result):
+    outs = [v for k, v in result["outputs"].items() if k != "folder" and v]
+    outs += [p[k] for p in result["plates"] for k in ("stl", "3mf")]
+    return bool(outs) and all(Path(x).exists() for x in outs)
+
+
 def build_part(resolved, part, folder, progress=lambda m: None, write_files=True) -> dict:
-    """Build a template part of a project. Returns a result the page understands (kind "maker")."""
+    """Build a template part of a project, or hand back the same build remembered from before.
+    Returns a result the page understands (kind "maker")."""
+    import pickle
+    key = _build_key(resolved, part, folder)
+    where = (str(folder), part["id"])
+    entry = _BUILT.get(key)
+    if entry is None and write_files:                    # built in an earlier session: its files are still there
+        try:
+            with open(_disk_cache(folder, part), "rb") as fh:
+                saved = pickle.load(fh)
+            if saved.get("key") == key and _files_there(saved["result"]):
+                _WRITTEN[where] = key
+                entry = {"result": saved["result"], "made": None, "ctx": None, "own_palette": saved["own_palette"]}
+        except Exception:                                # noqa: BLE001 - nothing remembered (or from an older version)
+            entry = None
+    if entry is not None:
+        if not write_files:
+            return _with_colours(entry, part)
+        if _WRITTEN.get(where) == key and _files_there(entry["result"]):
+            progress("Using the build from before…")
+            return _with_colours(entry, part)
+        if entry["made"] is not None:                    # the files were written for something else since: write them again
+            progress("Writing the files…")
+            result = _with_colours(entry, part)
+            result["outputs"] = {k: (v if k == "folder" else None) for k, v in result["outputs"].items()}
+            result["plates"] = []
+            _write_part_files(resolved, part, folder, result, entry["made"], *entry["ctx"])
+            entry["result"] = {**entry["result"], "outputs": dict(result["outputs"]), "plates": [dict(p) for p in result["plates"]],
+                               "extra": result.get("extra", [])}
+            _WRITTEN[where] = key
+            _remember_on_disk(folder, part, key, entry)
+            return result
+    result, made, ctx = _build_part_fresh(resolved, part, folder, progress)
+    result["geo"] = key
+    own = True
+    if made is not None and made.palette is not None and "palette" in {f["key"] for f in TEMPLATES[part["template"]]["fields"]}:
+        from . import palettes
+        own = list(made.palette) != list(palettes.colours_for(part["template"], clean_settings(part["template"], part["settings"]).get("palette")))
+    entry = {"result": result, "made": made, "ctx": ctx, "own_palette": own}
+    if ctx is not None and write_files:
+        _write_part_files(resolved, part, folder, result, made, *ctx)
+        _WRITTEN[where] = key
+    if ctx is not None:
+        entry["result"] = {**result, "outputs": dict(result["outputs"]), "plates": [dict(p) for p in result["plates"]]}
+        _BUILT[key] = entry
+        while len(_BUILT) > _BUILT_MOST:
+            _BUILT.pop(next(iter(_BUILT)))
+        if write_files:
+            _remember_on_disk(folder, part, key, entry)
+    return result
+
+
+def _remember_on_disk(folder, part, key, entry):
+    import pickle
+    try:
+        f = _disk_cache(folder, part)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "wb") as fh:
+            pickle.dump({"key": key, "result": entry["result"], "own_palette": entry["own_palette"]}, fh, protocol=pickle.HIGHEST_PROTOCOL)
+    except Exception:                                    # noqa: BLE001 - remembering is only a speed-up
+        pass
+
+
+def _build_part_fresh(resolved, part, folder, progress=lambda m: None):
+    """Build it: (result, made, what writing the files needs) - the last is None when there is nothing to write."""
     from . import checks, joints, repair, threemf
     t = TEMPLATES[part["template"]]
     progress(f"Making the {t['title'].lower()}…")
@@ -1915,7 +2036,7 @@ def build_part(resolved, part, folder, progress=lambda m: None, write_files=True
     shown = [(slot, sol, name) for slot, sol, name in shown if not sol.is_empty()]
     if not shown:
         result["warnings"] = made.warnings or ["Nothing to make yet."]
-        return result
+        return result, made, None
     lo = np.min([sol.bounding_box()[:3] for _, sol, _ in shown], axis=0)
     hi = np.max([sol.bounding_box()[3:] for _, sol, _ in shown], axis=0)
     move = (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])          # in the middle of the bed, standing on it
@@ -1988,7 +2109,15 @@ def build_part(resolved, part, folder, progress=lambda m: None, write_files=True
     for w in made.warnings:
         out.append(item("warn", "Template", w))
     result["checklist"] = out
-    if write_files:
+    return result, made, (output, bed, shown, v, f, out)
+
+
+def _write_part_files(resolved, part, folder, result, made, output, bed, shown, v, f, out):
+    """Write a built part's print (or laser) files and its checks into the project's output folder."""
+    from . import checks, joints, repair, threemf
+    t = TEMPLATES[part["template"]]
+    folder = Path(folder)
+    if True:
         o = folder / "output"
         o.mkdir(parents=True, exist_ok=True)
         stem = o / part["id"]
@@ -2041,7 +2170,6 @@ def build_part(resolved, part, folder, progress=lambda m: None, write_files=True
         cf = o / f"{part['id']}_checks.txt"
         cf.write_text(checks.checks_text(resolved["project"], out), encoding="utf-8")
         result["outputs"]["checks_file"] = cf
-    return result
 
 
 def drop_specks(solid, least=0.5):
@@ -2072,7 +2200,7 @@ from . import pictures  # noqa: E402,F401  Batch 4: pictures and photos
 from . import games  # noqa: E402,F401  Batch 5: games and puzzles
 from . import holders  # noqa: E402,F401  Batch 6: holders that fit real things
 from . import workshop  # noqa: E402,F401  Batch 7: workshop tools
-from . import party, more_gifts, gridbins, fidgets, more_boxes, more_pictures, more_toys, splitter, laser_tools, textures, more_holders, wearables, marble, modular, tricks, slotted, cutters, ball_lamp, pendant, flappers, scenes, extras, dollhouse, furniture, kitcard, gameset, chess, lampshade, relief, wordshape, dough_kit, wrapwing, shop_goods  # noqa: E402,F401  extras: party glasses, tote charms, earrings, bookmarks, clocks, grid storage
+from . import party, more_gifts, gridbins, fidgets, more_boxes, more_pictures, more_toys, splitter, laser_tools, textures, more_holders, wearables, marble, modular, tricks, slotted, cutters, ball_lamp, pendant, flappers, scenes, extras, dollhouse, furniture, kitcard, gameset, chess, lampshade, relief, wordshape, dough_kit, wrapwing, shop_goods, pretend_shop  # noqa: E402,F401  extras: party glasses, tote charms, earrings, bookmarks, clocks, grid storage
 
 
 # Big toys: choose your printer's bed, and anything bigger than it is cut to fit, with dovetails (app/bedfit.py)

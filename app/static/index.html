@@ -6880,7 +6880,7 @@ function buildMakerFields() {
       for (let n = 1; n <= 8; n++) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'swatch' + (n === Number(val) ? ' on' : '');
         b.style.background = makerM ? makerM.filaments[n - 1] : '#ccc'; b.title = `Filament ${n}`; b.dataset.n = n;
-        b.onclick = () => { for (const o of el.children) o.classList.toggle('on', o === b); el.value = String(n); el.dispatchEvent(new Event('change')); };
+        b.onclick = () => { const was = Number(el.value); for (const o of el.children) o.classList.toggle('on', o === b); el.value = String(n); previewSlot(el, was, n); el.dispatchEvent(new Event('change')); };
         el.append(b);
       }
     }
@@ -7605,6 +7605,32 @@ $('fontInput').onchange = async () => {
   $('makerNotes').textContent = `Added ${r.added.join(', ')}. It's at the top of the font list now, under "Your fonts".`;
 };
 
+// the colour dots show the colours the picture is drawn in (they follow the "Colours" set)
+function refreshSwatches(m) {
+  if (!m || !m.filaments) return;
+  for (const b of $('makerFields').querySelectorAll('.swatch')) {
+    const n = Number(b.dataset.n || ((b.title || '').match(/Filament (\d)/) || [])[1]);
+    if (n >= 1 && n <= 8) b.style.background = m.filaments[n - 1];
+  }
+}
+function paintMaker(mesh, m) {
+  const owner = mesh.userData.owner, col = mesh.geometry.getAttribute('color');
+  for (let i = 0; i < owner.length; i++) {
+    const c = m.output === 'laser' ? LASER_LOOK[owner[i]] || '#999999' : m.filaments[(owner[i] || 1) - 1] || '#999999';
+    col.array.set(rgbOf(c), i * 3);
+  }
+  col.needsUpdate = true;
+}
+// a colour dot clicked: repaint that colour's part now, unless another choice uses the same filament (then wait)
+function previewSlot(el, was, n) {
+  const mesh = jointed.mesh;
+  if (!makerM || !mesh || !mesh.userData.geo || makerM.output === 'laser' || was === n) return;
+  for (const other of $('makerFields').querySelectorAll('.swatches')) if (other !== el && Number(other.value) === was) return;
+  const owner = mesh.userData.owner, col = mesh.geometry.getAttribute('color'), rgb = rgbOf(makerM.filaments[n - 1] || '#999999');
+  for (let i = 0; i < owner.length; i++) if (owner[i] === was) col.array.set(rgb, i * 3);
+  col.needsUpdate = true;
+}
+
 async function loadMaker(m, v) {
   model = null; door = null; cadPart = null;
   if (designM) { designM = null; $('designUI').classList.add('hide'); }
@@ -7614,14 +7640,12 @@ async function loadMaker(m, v) {
   for (const id of ['modelUI', 'doorUI', 'partUI', 'designUI']) $(id).classList.add('hide');
   $('makerUI').classList.remove('hide'); $('empty').classList.add('hide');
   swap(after, null); swap(before, null);
-  if (m.built) {
+  if (m.built && m.geo && jointed.mesh && jointed.mesh.userData.geo === m.geo) {
+    paintMaker(jointed.mesh, m);                   // the same shape as before, only new colours: just repaint it
+  } else if (m.built) {
     const j = await loadJointed(v);
-    const owner = j.mesh.userData.owner, col = j.mesh.geometry.getAttribute('color');
-    for (let i = 0; i < owner.length; i++) {
-      const c = m.output === 'laser' ? LASER_LOOK[owner[i]] || '#999999' : m.filaments[(owner[i] || 1) - 1] || '#999999';
-      col.array.set(rgbOf(c), i * 3);
-    }
-    col.needsUpdate = true;
+    paintMaker(j.mesh, m);
+    const owner = j.mesh.userData.owner;
     j.mesh.material.roughness = m.output === 'laser' ? 0.85 : 0.4;
     j.mesh.material.envMapIntensity = m.output === 'laser' ? 0.35 : 0.85;
     if (owner.length < 2400000) {                  // rounded edges look round, corners stay crisp
@@ -7630,6 +7654,7 @@ async function loadMaker(m, v) {
       j.mesh.userData.owner = Uint8Array.from(smooth.userData.from, v => owner[v]); delete j.mesh.userData.home;
     } else j.mesh.material.flatShading = true;
     j.mesh.material.needsUpdate = true;
+    j.mesh.userData.geo = m.geo || null;
     swap(jointed, j.mesh); jointed.scene.add(j.inner); jointed.extras.push(j.inner);
     drawPlate(jointed, m.bed);
   } else swap(jointed, null);
@@ -7641,6 +7666,7 @@ async function loadMaker(m, v) {
     mk.settings = { ...m.settings }; mk.output = m.output; mk.template = m.template; mk.ours.add(theirs);
     buildMakerFields();
   }
+  refreshSwatches(m);
   $('makerTitle').textContent = m.title;
   $('makerAbout').textContent = m.about;
   $('makerOut').classList.toggle('hide', m.outputs.length < 2);

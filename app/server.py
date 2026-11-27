@@ -517,7 +517,7 @@ def model():
         return {"kind": "maker", "project": S.project, "id": part["id"], "template": r["template"], "title": t["title"], "about": t["about"],
                 "outputs": t["outputs"], "output": r["output"], "settings": part["settings"], "notes": r["notes"], "warnings": r["warnings"],
                 "checklist": r["checklist"], "size": r["after"]["size"], "bed": S.resolved["printer"]["bed"], "built": r["jointed"] is not None,
-                "slots": r["slots"], "filaments": r.get("filaments") or colors.SLOT_COLORS,
+                "slots": r["slots"], "filaments": r.get("filaments") or colors.SLOT_COLORS, "geo": r.get("geo"),
                 "files": {**{k: name(out[k]) for k in ("stl", "3mf", "svg", "dxf", "checks_file")},
                           "plates": [{"title": pl["title"], "stl": name(pl["stl"]), "3mf": name(pl["3mf"])} for pl in r.get("plates") or []],
                           "extra": [{"file": name(e["file"]), "what": e["what"]} for e in r.get("extra") or []]},

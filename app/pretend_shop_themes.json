@@ -1,0 +1,105 @@
+{
+ "themes": [
+  {
+   "id": "christmas",
+   "wall": 4,
+   "roof_style": "snow drips",
+   "roof": 7,
+   "counter": 1,
+   "counter_pattern": "vertical stripes",
+   "counter_pattern_colours": [
+    7
+   ],
+   "awning_a": 5,
+   "awning_b": 7,
+   "stripes": 8,
+   "post_a": 5,
+   "post_b": 7,
+   "sign_shape": "scalloped",
+   "sign": 5,
+   "letters": 7,
+   "frames": 5,
+   "door": 8,
+   "wall_decor": [
+    "star",
+    "snowflake"
+   ],
+   "wall_decor_colours": [
+    2,
+    7
+   ],
+   "counter_decor": "heart",
+   "counter_decor_colour": 5,
+   "name": "Merry Scoops",
+   "panes": 7
+  },
+  {
+   "id": "summer",
+   "wall": 7,
+   "roof_style": "waves",
+   "roof": 3,
+   "counter": 1,
+   "counter_pattern": "vertical stripes",
+   "counter_pattern_colours": [
+    7
+   ],
+   "awning_a": 5,
+   "awning_b": 3,
+   "stripes": 10,
+   "post_a": 5,
+   "post_b": 7,
+   "sign_shape": "arched",
+   "sign": 5,
+   "letters": 7,
+   "frames": 5,
+   "door": 1,
+   "wall_decor": [
+    "sun",
+    "butterfly"
+   ],
+   "wall_decor_colours": [
+    2,
+    5
+   ],
+   "counter_decor": "flower",
+   "counter_decor_colour": 8,
+   "name": "Sunny Scoops",
+   "panes": 3
+  },
+  {
+   "id": "safari",
+   "wall": 7,
+   "roof_style": "zigzag",
+   "roof": 3,
+   "counter": 4,
+   "counter_pattern": "dots",
+   "counter_pattern_colours": [
+    1,
+    5
+   ],
+   "awning_a": 1,
+   "awning_b": 3,
+   "stripes": 8,
+   "post_a": 2,
+   "post_b": 7,
+   "sign_shape": "arched",
+   "sign": 6,
+   "letters": 7,
+   "frames": 6,
+   "door": 3,
+   "wall_decor": [
+    "paw",
+    "leaf"
+   ],
+   "wall_decor_colours": [
+    6,
+    3
+   ],
+   "counter_decor": "crown",
+   "counter_decor_colour": 1,
+   "name": "Jungle Scoops",
+   "panes": 8
+  }
+ ],
+ "hero": "The hero detail is the chunky raised shop sign, framed by the playful roof line and echoed by a single bold motif on the counter front."
+}
