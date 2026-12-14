@@ -25,10 +25,14 @@ TABS = [(6.0, 10.0, 7.0), (4.0, 6.5, 5.0), (2.6, 4.2, 3.2)]       # dovetails tr
 TAB_EVERY = 45.0          # about one tab per this much of a cut
 COVER = 0.97              # a tab needs plastic all round it: at least this share of its footprint, through the part's height
 
-BEDS = {"project": "As this project's printer is set", "180": "180 x 180 mm (small printers, like the A1 mini)",
+BEDS = {"project": "As this project's printer is set",
+        "c5pro": "Flashforge Creator 5 Pro (256 x 256 mm, 4 colours)",
+        "180": "180 x 180 mm (small printers, like the A1 mini)",
         "220": "220 x 220 mm (Ender 3 size)", "256": "256 x 256 mm (A1, P1S, X1)", "300": "300 x 300 mm",
         "350": "350 x 350 mm", "own": "My own size"}
 HEIGHTS = {"180": 180.0, "220": 250.0, "256": 256.0, "300": 300.0, "350": 350.0}
+# Named printers: the bed (width, depth, height in mm) and how many colours it prints at once (its heads or spools).
+PRINTERS = {"c5pro": {"name": "Flashforge Creator 5 Pro", "bed": (256.0, 256.0, 256.0), "colours": 4}}
 PREF = Path(os.environ.get("APPDATA") or Path.home()) / "Articulator" / "printer_bed.json"
 
 
@@ -46,6 +50,8 @@ def choose(s, project_bed):
     size = str(s.get("bed_size", "project"))
     if size == "own":
         return (float(s.get("bed_w", 256)), float(s.get("bed_d", 256)), float(s.get("bed_h", 256)))
+    if size in PRINTERS:
+        return tuple(PRINTERS[size]["bed"])
     if size in HEIGHTS:
         return (float(size), float(size), HEIGHTS[size])
     return tuple(float(b) for b in (project_bed or (256.0, 256.0, 256.0)))

@@ -126,7 +126,7 @@ TEMPLATES = {
         "about": "A name charm for a rubber tote bag: a plug pushes through one of the bag's holes and the charm presses on. Type the hole size.",
         "fields": [TEXT("Mia"), FONT("Luckiest Guy"), MM("letter_mm", "Letter height", 16, 8, 40), MM("weight", "Fatten the letters", 0.4, 0, 3, step=0.1),
                    CHOICE("shape", "Backing", "outline", {"outline": "Follows the letters", "circle": "Circle", "heart": "Heart", "star": "Star", "rounded": "Rounded rectangle"}),
-                   MM("border", "Outline thickness", 3.5, 1, 10), MM("thick", "Charm thickness", 5, 3.5, 10, step=0.5), MM("letters_t", "Letters stand up", 1.2, 0.4, 4, step=0.2),
+                   MM("border", "Border width", 3.5, 1, 10), MM("thick", "Charm thickness", 5, 3.5, 10, step=0.5), MM("letters_t", "Raised letter height", 1.2, 0.4, 4, step=0.2),
                    MM("hole_d", "Bag hole width", 16, 8, 30, step=0.5), MM("bag_t", "Bag thickness", 4, 1, 10, step=0.5),
                    SLOT("base_slot", "Charm colour", 2), SLOT("text_slot", "Name colour", 1), SLOT("plug_slot", "Plug colour", 2)]},
 }

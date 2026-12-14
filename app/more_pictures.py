@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageEnhance, ImageOps
 
 from . import makers, puzzle
-from .makers import CS, CHECK, CHOICE, FONT, MM, SLOT, TEXT, F, Made, extrude, only, rounded_rect, union
+from .makers import CS, CHECK, CHOICE, FONT, MM, SLOT, TEXT, F, Made, extrude, only, rounded_rect, union, when
 
 PICTURES_GROUP = "Pictures and photos"
 GIFTS_GROUP = "Ornaments, tags and gifts"
@@ -107,7 +107,23 @@ def _hidden_spot(text, inside):
     return None
 
 
+KEEPSAKE_FINISH = {"none": "Nothing", "hole": "A hole to hang it up", "keyring": "A keyring loop", "magnet": "A magnet in the back"}
+
+
+def name_banner(name, font, width):
+    """A ribbon banner `width` mm across with the name as big as it goes on its band: (outline, words), at the origin."""
+    from . import cutters, gifts, text2d
+    outline, band, _ = cutters.banner_outline(width)
+    words = CS()
+    if str(name or "").strip():
+        cs = text2d.text_shape(str(name).strip(), font, 0.2 * width)
+        room = band.offset(-max(1.6, 0.03 * width), ROUND)
+        words = gifts.fit_inside(cs, room, (0.0, 0.03 * width, 0.62 * width, 0.22 * width), 0.8, 0.22 * width)
+    return outline, words
+
+
 def layered_picture(s, output, folder=None, bed=None):
+    from . import finishing
     made = Made()
     pieces, a = layered_stack(s, folder, made)
     made.notes.extend(n for n in a["notes"] if n not in made.notes)
@@ -117,16 +133,75 @@ def layered_picture(s, output, folder=None, bed=None):
             colours.append(i)
     slot_of = {i: n + 1 for n, i in enumerate(colours[:8])}
     made.palette = [a["palette"][i] for i in colours[:8]]
-    if s["hang"]:
+    finish = s.get("finish", "none")
+    if finish == "none" and s.get("hang"):                    # (projects made before the finish choice)
+        finish = "hole"
+    if finish in ("hole", "keyring"):
         i0, l0, p0 = pieces[0]
-        pieces[0] = (i0, l0, makers.with_loop(p0, "top", 5.0))
+        pieces[0] = (i0, l0, makers.with_loop(p0, "top", 5.0 if finish == "hole" else 4.5, wall=2.6 if finish == "keyring" else 2.4))
+    # the name on a banner across the bottom, overlapping the picture, in its own colour, the words in the darkest colour
+    banner = words = None
+    name = str(s.get("name", "") or "").strip()
+    if name:
+        b = pieces[0][2].bounds()
+        bw = (b[2] - b[0]) * 0.92
+        banner, words = name_banner(name, s.get("font", "Luckiest Guy"), bw)
+        at = ((b[0] + b[2]) / 2, b[1] + 0.12 * bw)
+        banner, words = banner.translate(at), words.translate(at)
+        if len(made.palette) < 8:
+            made.palette.append("#FFF4DC")
+            banner_slot = len(made.palette)
+        else:
+            banner_slot = 1
+        darkest = min(colours[:8], key=lambda i: float(np.mean(a["rgb"][i])))
+        words_slot = slot_of[darkest]
+        if not words.is_empty() and makers.size_of(words)[1] < 4.0:
+            made.warnings.append("The name is too small on its banner to print clearly: a bigger picture or a shorter name helps.")
     levels = max(lv for _, lv, _ in pieces)
     if output == "3d":
         t = s["layer_t"]
+        base_t = t
+        if finish in ("hole", "keyring"):
+            base_t = max(t, 2.0)                              # a loop thinner than this snaps
+        if finish == "magnet":
+            md, mt = finishing.magnet_size(s.get("magnet", "10x2"))
+            base_t = max(t, finishing.SEAL_SKIN + mt + 0.8)
+        lift = base_t - t
+        banner_solid = None
+        if banner is not None:
+            top = levels * t + lift
+            banner_solid = makers.soft_extrude(banner, top + 0.8, 0.0, 0.5)
         for k, (i, lv, piece) in enumerate(pieces):
-            made.add(slot_of.get(i, 8), extrude(piece, t, (lv - 1) * t), f"layer {lv} piece {k + 1}")
+            if lv == 1:
+                solid = extrude(piece, base_t, 0.0)
+                if finish == "magnet":
+                    spot = cutters_deepest(piece)
+                    solid = solid - finishing.magnet_pocket(spot[0], spot[1], s.get("magnet", "10x2"), False)
+            else:
+                solid = extrude(piece, t, (lv - 1) * t + lift)
+            if banner_solid is not None:
+                solid = solid - banner_solid                  # (the banner takes the space it covers: no two colours in one place)
+                bits = solid.decompose()
+                if len(bits) > 1:                             # a crumb left poking out past the banner is dropped
+                    most = max(q.volume() for q in bits)
+                    solid = manifold3d.Manifold.compose([q for q in bits if q.volume() > 0.15 * most])
+                if solid.is_empty():
+                    continue
+            made.add(slot_of.get(i, 8), solid, f"layer {lv} piece {k + 1}")
+        if banner_solid is not None:
+            made.add(banner_slot, banner_solid, "name banner")
+            if not words.is_empty():
+                made.add(words_slot, extrude(words, 0.8, top + 0.8), "name")
         made.notes.append(f"{levels} levels, {t:g} mm each: the base in filament 1, and each colour of the picture in its "
                           "own filament on top. It prints as one piece.")
+        if lift > 0.01:
+            made.notes.append(f"The base is {base_t:.1f} mm thick so the " + ("loop is strong." if finish != "magnet" else "magnet fits in the back."))
+        if banner is not None:
+            made.notes.append("The name banner across the bottom stands just above the picture, the name raised on it.")
+        if finish == "magnet":
+            finishing.magnet_notes(made, s.get("magnet", "10x2"), 1, False)
+        if finish == "keyring":
+            made.notes.append("A keyring loop at the top: a small keepsake (about 50 mm) makes a good keychain.")
     else:
         gap = 6.0
         x = 0.0
@@ -140,10 +215,24 @@ def layered_picture(s, output, folder=None, bed=None):
                 guide = union(*[p ^ piece for p in above])
                 made.cut(guide.translate(shift), "score")
             x += (b[2] - b[0]) + gap
+        if banner is not None:
+            bb = banner.bounds()
+            shift = (x - bb[0], -bb[1])
+            made.cut(banner.translate(shift))
+            if not words.is_empty():
+                made.cut(words.translate(shift), "engrave")
+            made.notes.append("The name banner is its own piece with the name engraved: glue it across the bottom last.")
+        if finish == "magnet":
+            made.notes.append("Glue a round magnet to the middle of the back.")
         names = ", ".join(f"{sum(1 for p in pieces if p[0] == i)} in {puzzle.colour_name(a['rgb'][i])}" for i in colours)
         made.notes.append(f"{len(pieces)} pieces ({names}). Cut each from wood or card in its colour (or paint them). Glue the "
                           f"pieces onto the base where the faint lines show, then any smaller pieces on top of those.")
     return made
+
+
+def cutters_deepest(piece):
+    from . import cutters
+    return cutters.deepest(piece)[0]
 
 
 # ----------------------------------------------------------------------------
@@ -273,11 +362,16 @@ def papel_picado(s, output):
 TEMPLATES = {
     "layered_picture": {
         "title": "Layered picture", "group": PICTURES_GROUP, "outputs": ["3d", "laser"], "build": layered_picture, "needs_folder": True,
-        "about": "A picture or drawing in stacked layers, a colour each: print it, or cut the layers from wood and glue them in a stack.",
+        "about": "A picture or drawing in stacked layers, a colour each, on a backing that follows its outline: a keepsake with a "
+                 "name banner, a hole, a keyring loop or a magnet. Print it, or cut the layers from wood and glue them in a stack.",
         "fields": [F("picture", "Picture or drawing", "picture", "sample:rocket"), MM("size", "Size (longest side)", 120, 40, 400),
                    F("colours", "Layers (colours)", "number", 5, min=2, max=8, step=1), MM("border", "Edge round the bottom layer", 3, 0, 12),
+                   F("name", "Name on a banner across the bottom (leave empty for none)", "text", ""),
+                   F("font", "Banner font", "font", "Luckiest Guy"),
+                   CHOICE("finish", "Finish", "none", KEEPSAKE_FINISH),
+                   when(CHOICE("magnet", "Magnet", "10x2", {"10x2": "Round 10 x 2 mm", "10x3": "Round 10 x 3 mm", "12x3": "Round 12 x 3 mm"}), finish=["magnet"]),
                    only(MM("layer_t", "Each layer", 1.2, 0.6, 4, step=0.2), "3d"),
-                   CHECK("no_white", "Leave out white parts (drawings)", False), CHECK("hang", "A hole to hang it up", False)]},
+                   CHECK("no_white", "Leave out white parts (drawings)", False)]},
     "papel_picado": {
         "title": "Papel picado banner", "group": GIFTS_GROUP, "outputs": ["laser", "3d"], "build": papel_picado,
         "about": "Mexican-style cut paper flags with a letter or word on each, patterns round them, and a fold for the string.",

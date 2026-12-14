@@ -33,9 +33,14 @@ COLOR_KEYS = ["picture", "count", "depth", "change", "merge", "paint"]
 MODES = ["flexi", "assembly"]       # flexi = one print that comes off the bed moving; assembly = parts that snap together
 MODE_JOINT = {"flexi": "ball", "assembly": "snap"}      # the joint each mode uses unless a joint says otherwise
 DIRECTIONS = ["x", "y", "z", "-x", "-y", "-z", "+x", "+y", "+z"]
-JOINT_KEYS = ["id", "type", "at", "axis", "d", "clearance", "gap", "swing", "lip", "flip", "bends"]
-JOINT_TYPES = ["ball", "snap", "flexi", "hinge"]   # flexi: the pin-in-a-hood hinge for flat critters; hinge: a knee or elbow
-SPINE_KEYS = ["auto_spine", "along", "type"]
+JOINT_KEYS = ["id", "type", "at", "axis", "d", "clearance", "gap", "swing", "lip", "flip", "bends", "belly"]
+JOINT_BELLY = ["open", "closed"]   # a flexi joint: open underneath (the classic) or a closed belly (the lifted eye)
+JOINT_TYPES = ["ball", "snap", "flexi", "hinge", "dome", "spring", "bobble", "belt"]
+# flexi: the pin-in-a-hood hinge for flat critters; hinge: a knee or elbow; dome: a printed-in-place ball as big as the body
+# allows; spring: a springy zig-zag middle (one piece); bobble: a wobbly head on a thin post; belt: the belt becomes its
+# own piece with a ball joint at each edge
+SPINE_TYPES = ["ball", "snap", "flexi", "hinge", "dome", "spring"]   # the kinds that can go along a body by themselves
+SPINE_KEYS = ["auto_spine", "along", "type", "figure"]
 SPINE_ALONG = ["auto", "front-to-back", "side-to-side", "up-and-down"]
 SPINE_MOST = 20                     # more automatic joints than this is a typing mistake
 # name -> (lowest, highest, example)
@@ -200,7 +205,7 @@ REPAIR_RULES = {
     "junk_percent": ("number", 0, 50),
     "remesh": ("choice", ["auto", "always", "never"], None),
     "remesh_detail": ("whole", 100, 600),
-    "flatten_bottom": ("number", 0, 5),
+    "flatten_bottom": ("number_or_auto", 0, 5),   # or auto: just enough for every foot, fin and paw to touch; or back: a lying figure's back cut flat
     "thin_wall": ("number", 0.4, 5),
     "thicken_thin_walls": ("yesno", None, None),
     "touch_gap": ("number", 0, 3),
@@ -239,7 +244,7 @@ parts:
       junk_percent: 1          # remove floating crumbs smaller than this % of the main body
       remesh: auto             # heavy rebuild of the whole skin: auto, always or never
       remesh_detail: 400       # grid cells along the longest side when rebuilding
-      flatten_bottom: 0.5      # mm shaved off the underside so it sits flat on the bed (0 = off)
+      flatten_bottom: 0.5      # mm shaved off the underside so it sits flat on the bed (0 = off, auto = just enough for every foot)
       thin_wall: 1.2           # flag walls thinner than this many mm
       thicken_thin_walls: no   # yes = bulk thin walls up to thin_wall
       touch_gap: 0.4           # flag facing surfaces closer together than this many mm
@@ -334,10 +339,14 @@ def _read_joints(part, pid, problems, usual="ball"):
             if along not in SPINE_ALONG:
                 problems.append(_problem(_line(j, key="along"), f"'along' says which way the spine runs. It should be one of: {', '.join(SPINE_ALONG)}."))
             kind = str(j.get("type", usual)).strip().lower()
-            if kind not in JOINT_TYPES:
-                problems.append(_problem(_line(j, key="type"), f"The automatic joints' 'type' should be one of: {', '.join(JOINT_TYPES)}."))
+            if kind not in SPINE_TYPES:
+                problems.append(_problem(_line(j, key="type"), f"The automatic joints' 'type' should be one of: {', '.join(SPINE_TYPES)}."))
+            figure = _yes_no(j.get("figure", False))
+            if figure is None:
+                problems.append(_problem(_line(j, key="figure"), "'figure' should be yes or no: yes puts the automatic joints at a lying "
+                                                                 "figure's neck and waist instead of evenly along the body."))
             if len(problems) == before:
-                spine = {"n": int(count), "along": along, "line": line, "type": kind, "own_type": "type" in j}
+                spine = {"n": int(count), "along": along, "line": line, "type": kind, "own_type": "type" in j, "figure": bool(figure)}
             continue
         errors_before = len(problems)
         for key in j:
@@ -353,7 +362,9 @@ def _read_joints(part, pid, problems, usual="ball"):
         if jtype not in JOINT_TYPES:
             problems.append(_problem(_line(j, key="type"), f"Joint '{jid}': I don't know the joint type '{jtype}'. So far there are: "
                                                            "ball (printed in place, already moving), snap (pushed together after printing), "
-                                                           "flexi (a hinge for flat critters that bends side to side) and hinge (a knee or elbow)."))
+                                                           "flexi (a hinge for flat critters that bends side to side), hinge (a knee or elbow), "
+                                                           "dome (a big ball, printed in place), spring (a springy middle), bobble (a wobbly head) "
+                                                           "and belt (the belt becomes its own piece)."))
         at = j.get("at")
         if not _three_numbers(at) or not all(-5 <= v <= 105 for v in at):
             problems.append(_problem(_line(j, key="at") if "at" in j else line,
@@ -367,7 +378,11 @@ def _read_joints(part, pid, problems, usual="ball"):
         d = j.get("d")
         if isinstance(d, str) and d.strip().lower() == "auto":
             d = None
-        if d is not None and not (_is_number(d) and 2 <= d <= 80):
+        if jtype in ("spring", "bobble"):
+            if d is not None and not (_is_number(d) and 0.8 <= d <= 6):
+                what = "the width of the spring's strips" if jtype == "spring" else "the thickness of the bobble's post"
+                problems.append(_problem(_line(j, key="d"), f"Joint '{jid}': 'd' is {what} in mm - a number between 0.8 and 6, or the word auto."))
+        elif d is not None and not (_is_number(d) and 2 <= d <= 80):
             problems.append(_problem(_line(j, key="d"), f"Joint '{jid}': 'd' is the ball diameter in mm - a number between 2 and 80, or the word auto."))
         entry = {"id": jid, "type": jtype, "line": line, "at": at, "axis": axis, "d": d}
         for key, (lo, hi, example) in JOINT_NUMBERS.items():
@@ -382,6 +397,11 @@ def _read_joints(part, pid, problems, usual="ball"):
         if bends not in JOINT_BENDS:
             problems.append(_problem(_line(j, key="bends"), f"Joint '{jid}': 'bends' is which way a hinge folds: back (a knee), front (an elbow) or out (a shoulder, lifting out to the side)."))
         entry["bends"] = bends
+        belly = str(j.get("belly", "open")).strip().lower()
+        if belly not in JOINT_BELLY:
+            problems.append(_problem(_line(j, key="belly"), f"Joint '{jid}': 'belly' is open (the classic flexi joint) or closed "
+                                                            "(the hood keeps a floor, so the belly is closed underneath)."))
+        entry["belly"] = belly
         flip = _yes_no(j.get("flip", False))
         if flip is None:
             problems.append(_problem(_line(j, key="flip"), f"Joint '{jid}': 'flip' should be yes or no."))
@@ -1245,6 +1265,10 @@ def read(path: str | Path):
                             problems.append(_problem(where, f"'{key}' should be one of: {', '.join(rule[1])}."))
                         else:
                             entry["repair"][key] = str(value).strip().lower()
+                    elif rule[0] == "number_or_auto" and str(value).strip().lower() == "auto":
+                        entry["repair"][key] = "auto"
+                    elif key == "flatten_bottom" and str(value).strip().lower() == "back":
+                        entry["repair"][key] = "back"
                     elif rule[0] == "yesno":
                         yn = _yes_no(value)
                         if yn is None:
@@ -1253,7 +1277,9 @@ def read(path: str | Path):
                             entry["repair"][key] = yn
                     else:
                         if not _is_number(value) or not (rule[1] <= value <= rule[2]):
-                            problems.append(_problem(where, f"'{key}' should be a number between {rule[1]:,} and {rule[2]:,}."))
+                            problems.append(_problem(where, f"'{key}' should be a number between {rule[1]:,} and {rule[2]:,}"
+                                                     + ((", or auto (or back, for a figure lying face up)." if key == "flatten_bottom" else ", or auto.")
+                                                        if rule[0] == "number_or_auto" else ".")))
                         elif rule[0] == "whole" and float(value) != int(value):
                             problems.append(_problem(where, f"'{key}' should be a whole number."))
                         else:
@@ -1457,7 +1483,7 @@ def _spine_item(part):
     return None
 
 
-def set_spine(path, part_id, n=None, along=None, kind=None):
+def set_spine(path, part_id, n=None, along=None, kind=None, figure=None):
     """Set how many joints are placed along the body automatically (0 = none), which way the spine runs, and what
     kind of joint they are (kind "auto" = the usual one for the part's mode)."""
     y, doc = _load(path)
@@ -1488,6 +1514,12 @@ def set_spine(path, part_id, n=None, along=None, kind=None):
                 item.pop("type", None)
             else:
                 item["type"] = kind
+        if figure is not None:
+            if figure:
+                item["figure"] = True
+                item.yaml_add_eol_comment("joints at a lying figure's neck and waist", "figure")
+            else:
+                item.pop("figure", None)
     if not part["joints"]:
         del part["joints"]
     _store(path, y, doc)
@@ -1813,14 +1845,27 @@ def _read_design(part, pid, line, problems):
                         r["gap2"] = float(rp.get("gap2", r["gap"])) if _is_number(rp.get("gap2", r["gap"])) else r["gap"]
                 if r["kind"] == "ring" and _is_number(rp.get("about")):
                     r["about"] = int(rp["about"])
+                if r["kind"] == "path":                     # copies along a drawing's line (its id), open or all the way round
+                    if _is_number(rp.get("along")):         # (with no drawing named, the build says so and makes just the shape)
+                        r["along"] = int(rp["along"])
+                    for flag in ("closed", "follow"):
+                        if _yes_no(rp.get(flag)):
+                            r[flag] = True
+                    if "gap" in rp:                         # a set gap between copies instead of how many
+                        if _is_number(rp["gap"]) and float(rp["gap"]) > 0:
+                            r["gap"] = min(design.LARGEST_MM, max(design.SMALLEST_GAP_MM, float(rp["gap"])))
+                        else:
+                            note("A pattern along a drawing: 'gap' should be the mm between copies, more than 0.")
                 item["repeat"] = r
             else:
-                note("'repeat' should say kind: row, grid or ring, and n: how many.")
+                note("'repeat' should say kind: row, grid, ring or path, and n: how many.")
         if "only" in s and item["hole"]:
             if _is_number(s["only"]):
                 item["only"] = int(s["only"])
+            elif isinstance(s["only"], (list, tuple)) and s["only"] and all(_is_number(x) for x in s["only"]):
+                item["only"] = design.only_value(list(s["only"]))       # several shapes: a list of their ids
             else:
-                note("'only' should be the id number of the shape the hole cuts.")
+                note("'only' should be the id number of the shape the hole cuts, or a list of ids like [1, 2].")
         if "shell" in s:
             if _is_number(s["shell"]) and 0.4 <= float(s["shell"]) <= 50:
                 item["shell"] = float(s["shell"])
@@ -1829,8 +1874,10 @@ def _read_design(part, pid, line, problems):
             else:
                 note("'shell' should be the wall thickness in mm, from 0.4 to 50.")
         if "edges" in s:
-            e = str(s["edges"]).strip().lower()
-            if e in design.EDGE_CHOICES:
+            e = " ".join(str(s["edges"]).replace("-", " ").replace("_", " ").lower().split())
+            if e in design.BOX_EDGES and item["shape"] != "box":
+                note("'edges' names one edge (like top front) only on a box; here it should be all, top, bottom or upright.")
+            elif e in design.EDGE_CHOICES:
                 item["edges"] = e
         if "use" in s:
             u = s["use"]
@@ -1874,6 +1921,13 @@ def _read_design(part, pid, line, problems):
             item.update(more)
             if kind == "screw":
                 item["hole"] = True
+        if "colour" in s or "color" in s:                   # which filament a solid shape prints in (1 if not said)
+            c = s.get("colour", s.get("color"))
+            if _is_number(c) and float(c) == int(float(c)) and 1 <= int(float(c)) <= design.COLOURS:
+                if int(float(c)) > 1 and not item["hole"]:
+                    item["colour"] = int(float(c))
+            else:
+                note(f"'colour' should be a filament number from 1 to {design.COLOURS}.")
         if "round" in s:
             if not _is_number(s["round"]) or not 0 <= float(s["round"]) <= 100:
                 bad("'round' should be how many mm to round the edges by, from 0 to 100.")
@@ -1963,6 +2017,7 @@ def create_design(path, project, part_id="design"):
 
 def set_design_shapes(path, part_id, shapes):
     """Write every shape on the board into the recipe, in order."""
+    from . import design
     y, doc = _load(path)
     part = _find_part(doc, part_id)
     rows = CommentedSeq()
@@ -1990,7 +2045,7 @@ def set_design_shapes(path, part_id, shapes):
             row["moves"] = mv
         if s["shape"] == "split" and s.get("lip"):
             row["lip"] = True
-        for key in ("screw", "head", "pitch", "picture", "wrap"):
+        for key in ("screw", "head", "pitch", "hand", "picture", "wrap"):
             if s.get(key) is not None and s["shape"] in ("screw", "thread", "picture", "text"):
                 row[key] = _tidy(float(s[key])) if key == "pitch" else int(s[key]) if key == "wrap" else str(s[key])
         if s["shape"] == "drawing":
@@ -2023,6 +2078,8 @@ def set_design_shapes(path, part_id, shapes):
                 row["edge"] = "bevel"
             if s.get("edges") and s["edges"] != "all":
                 row["edges"] = s["edges"]
+        if s.get("colour") and int(s["colour"]) > 1 and not s.get("hole"):
+            row["colour"] = int(s["colour"])
         if s.get("id") is not None:
             row["id"] = int(s["id"])
         for flag in ("off", "free", "overlap"):
@@ -2037,10 +2094,21 @@ def set_design_shapes(path, part_id, shapes):
             for k in ("kind", "n", "m", "gap", "gap2", "about"):
                 if s["repeat"].get(k) is not None:
                     rp[k] = s["repeat"][k] if k == "kind" else _tidy(s["repeat"][k])
+            if s["repeat"].get("kind") == "path":
+                if s["repeat"].get("along") is not None:
+                    rp["along"] = int(s["repeat"]["along"])
+                for flag in ("closed", "follow"):
+                    if s["repeat"].get(flag):
+                        rp[flag] = True
             rp.fa.set_flow_style()
             row["repeat"] = rp
         if s.get("hole") and s.get("only") is not None:
-            row["only"] = int(s["only"])
+            only = design.only_value(s["only"])
+            if isinstance(only, list):
+                only = CommentedSeq(only)
+                only.fa.set_flow_style()
+            if only is not None:
+                row["only"] = only
         if s.get("shell"):
             row["shell"] = _tidy(float(s["shell"]))
             row["open"] = s.get("open") or "top"

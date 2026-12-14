@@ -381,10 +381,25 @@ def shop_goods(s, output, folder=None, bed=None):
         else:
             kinds.append(("drip" if s["drips"] else "plain", None))
     scoops = []
+    own = [s.get("scoop_model_1"), s.get("scoop_model_2")] if s.get("characters_from") == "models" and s["characters"] else []
     for k, (kind, ch) in enumerate(kinds):
-        flavour = ch["dome"] if ch else 1 + (k % 3)
-        parts = scoop(D, flavour, kind, ch, magnets, seed=k + 1)
-        name = ch["name"] + " scoop" if ch else f"Scoop {k + 1}"
+        if kind == "character" and k < len(own) and own[k]:   # your own character scoop, from a picture and Tripo or Meshy
+            from . import finishing
+            try:
+                body = finishing.model_piece(own[k], folder, D, 1.1 * D)
+            except Exception as e:                            # noqa: BLE001 - a model that can't be used is said plainly
+                made.warnings.append(str(e))
+                return made
+            if magnets:
+                body = body - M.cylinder(MAGNET_DEEP, MAGNET_D / 2, MAGNET_D / 2, 40).translate((0, 0, SKIN))
+            parts = [(1 + (k % 3), body, "scoop")]
+            name = f"Your character scoop {k + 1}"
+        else:
+            if kind == "character" and own:                   # (more characters than models: the rest are drips)
+                kind, ch = ("drip" if s["drips"] else "plain"), None
+            flavour = ch["dome"] if ch else 1 + (k % 3)
+            parts = scoop(D, flavour, kind, ch, magnets, seed=k + 1)
+            name = ch["name"] + " scoop" if ch else f"Scoop {k + 1}"
         item(name, parts)
         scoops.append(parts)
     cone_solid, cone_h = cone(D, magnets) if n_cones else (None, 0)
@@ -481,16 +496,24 @@ def shop_goods(s, output, folder=None, bed=None):
 
 
 def _join():
-    from . import makers
-    from .makers import F
+    from . import chatgpt, makers
+    from .makers import F, when
     themes = _themes()
     makers.TEMPLATES["shop_goods"] = {
         "title": "Ice-cream shop goods", "group": "Dollhouses and toys", "outputs": ["3d"], "build": shop_goods, "needs_folder": True,
+        "picture_style": chatgpt.STYLES["character_scoop"],
         "about": "A pretend ice-cream shop set to give as a present: scoops that are characters (a snowman, a reindeer...) or "
                  "dripping with sprinkles, waffle cones and a stand, lollies on sticks, play coins and bendy tongs. No supports.",
         "fields": [F("theme", "Theme", "choice", next(iter(themes)), options={k: t["name"] for k, t in themes.items()}),
                    F("scoops", "Scoops", "number", 3, min=0, max=8, step=1),
                    F("characters", "The first scoops are characters", "check", True),
+                   when(F("characters_from", "The characters are made from", "choice", "shapes",
+                          options={"shapes": "Articulator's own shapes (the theme's characters)",
+                                   "models": "Your models (ChatGPT draws them, Tripo or Meshy makes them)"}), characters=[True]),
+                   when(F("picture", "A picture of a character scoop (ChatGPT draws it; Tripo or Meshy makes the model)", "picture",
+                          "sample:bear", subject="a snowman with a carrot nose and a red scarf"), characters=[True], characters_from=["models"]),
+                   when(F("scoop_model_1", "First character scoop (your model)", "model", "sample:bear"), characters=[True], characters_from=["models"]),
+                   when(F("scoop_model_2", "Second character scoop (your model)", "model", "sample:piggy"), characters=[True], characters_from=["models"]),
                    F("drips", "The other scoops have a drip and sprinkles", "check", True),
                    F("scoop_d", "Scoop size", "mm", 50.0, min=40.0, max=70.0, step=1.0),
                    F("cones", "Cones", "number", 3, min=0, max=8, step=1),

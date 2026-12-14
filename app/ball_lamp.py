@@ -523,6 +523,225 @@ def makers_fit():
 
 
 # ----------------------------------------------------------------------------
+# Toppers: something for a round ball to wear (group D, 4 December 2026)
+# ----------------------------------------------------------------------------
+TOPPERS = {"none": "Nothing", "crown": "A crown", "cap": "A cap", "ears": "Bunny ears", "bow": "A bow", "party": "A party hat"}
+SEAT = 0.36            # every topper stands on a flat ring whose inside edge (this share of the ball's radius) rests on the ball
+RIM_H, RIM_W = 3.0, 2.0  # a low rim on top of the ball, inside that ring, so the topper can't slide or tip off (mm, never scaled)
+LIP = RIM_H + 1.0      # the topper's inside is straight up this far before it slopes in, to clear the rim
+SEG = 160
+
+
+def seat_of(b):
+    """(the seat ring's inside radius, how far above the ball's middle that ring rests). The ring rests on the ball like a
+    ring on an orange: it finds the middle by itself and can't slide off sideways."""
+    r = SEAT * b
+    return r, math.sqrt(b * b - r * r)
+
+
+def ball_rim(b, fit):
+    """The low rim on top of a round ball that a topper's ring drops over (with the printer's fit and a little more, so
+    it lifts off easily). Hidden under the topper. As the ball is made: its middle at the origin."""
+    r, rest = seat_of(b)
+    ro = r - (fit + 0.25)
+    ri = ro - RIM_W
+    bottom = math.sqrt(b * b - ri * ri) - 0.8                # down into the wall, so it is one with the ball
+    top = math.sqrt(b * b - ro * ro) + RIM_H
+    return _ring(ri, ro, top - bottom).translate((0, 0, bottom)) if ri > 2.0 else M()
+
+
+def _ring(r_in, r_out, h):
+    return M.cylinder(h, r_out, r_out, SEG) - M.cylinder(h + 2.0, r_in, r_in, SEG).translate((0, 0, -1.0))
+
+
+def _clear_the_ball(solid, r, r_out=None):
+    """Make a topper printable and fit the ball: nothing below its flat ring; inside the ring, straight up past the
+    ball's rim and then a cone sloping at 45 degrees, clearing the top of the ball (the steepest a ceiling can be printed without supports); and with r_out, anything
+    hanging outside the ring is cut back at 45 degrees too (so ears and a bow stand on the ring, not in the air)."""
+    keep = solid ^ M.cube((1000.0, 1000.0, 1000.0)).translate((-500.0, -500.0, 0.0))
+    hollow = M.cylinder(LIP + 0.02, r, r, SEG).translate((0, 0, -0.02)) + M.cylinder(r + 0.5, r + 0.5, 0.0, SEG).translate((0, 0, LIP - 0.5))
+    keep = keep - hollow                                     # (one cut: two that only touched left a skin between them)
+    if r_out is not None:                                    # outside the ring: only what stands above a 45-degree slope
+        tall = 400.0
+        allowed = M.cylinder(tall, r_out, r_out + tall, SEG)
+        keep = keep ^ allowed
+    return keep
+
+
+def _round2d(cs, r):
+    return cs.offset(-r, ROUND, circular_segments=48).offset(r, ROUND, circular_segments=48)
+
+
+def _wrap(cs2d, r_in, t):
+    """A flat outline (x along the ring, y up) bent round into a band `t` thick whose inside is r_in from the middle."""
+    solid = cs2d.extrude(t).refine_to_length(1.5)
+
+    def bend(v):
+        ang = v[:, 0] / (r_in + t / 2)
+        rad = r_in + v[:, 2]
+        return np.column_stack([rad * np.sin(ang), -rad * np.cos(ang), v[:, 1]])
+    return solid.warp_batch(bend)
+
+
+def _flat_part(cs2d, thick, x=0.0, y=0.0, lean=0.0, turn=0.0):
+    """A flat outline (x across, y up) stood up facing the front, `thick` mm deep, leaned out `lean` degrees."""
+    part = cs2d.extrude(thick).translate((0, 0, -thick / 2)).rotate((90, 0, 0))
+    if lean:
+        part = part.rotate((0, lean, 0))
+    return part.rotate((0, 0, turn)).translate((x, y, 0))
+
+
+def _bow_sizes(b):
+    """(knot half-width, loop height, half the bow's width, its thickness, the tab's width and height)."""
+    k = max(3.5, 0.09 * b)
+    return k, 0.42 * b, 0.62 * b, max(3.0, 0.06 * b), 1.6 * k, max(5.0, 0.1 * b)
+
+
+def _bow_socket(b, t, fit):
+    """The block on the front of a bow topper's ring with a slot the bow's tab pushes into (the printer's fit all round):
+    (its width, depth, height, the slot as a solid to cut). The block's inside face is on the ring's inside edge."""
+    r, _ = seat_of(b)
+    _, _, _, pt, tab_w, tab_h = _bow_sizes(b)
+    bw, bd = tab_w + 2 * fit + 4.8, pt + 2 * fit + 4.8
+    bh = tab_h + 1.6
+    slot = M.cube((tab_w + 2 * fit, pt + 2 * fit, tab_h + 1.0)).translate((-(tab_w / 2 + fit), -(r + bd / 2) - (pt / 2 + fit), bh - tab_h))
+    return bw, bd, bh, slot
+
+
+def bow_piece(b):
+    """The bow, flat as it prints (outline in x and y, `thickness` up in z): two loops with openings, a knot standing
+    1 mm proud in the second colour, two tails, and a tab at the bottom that pushes into the ring's socket.
+    Returns (bow, knot, the knot's centre height on the bow)."""
+    k, H, W, pt, tab_w, tab_h = _bow_sizes(b)
+    cy = tab_h + 1.5 + 0.62 * H
+    loops = CS()
+    for side in (-1, 1):
+        loop = CS.batch_hull([CS.circle(0.5 * H, 96).translate((side * (W - 0.5 * H), cy + 0.08 * H)), CS.circle(0.22 * H, 48).translate((side * k * 0.6, cy))])
+        hole = loop.offset(-max(2.4, 0.11 * b), ROUND, circular_segments=48) - CS.square((2 * k * 1.8, 4 * H)).translate((-k * 1.8, -H))
+        loops = loops + (loop - hole)
+    tails = CS()
+    for side in (-1, 1):
+        x0, x1, low = side * k * 0.4, side * W * 0.42, tab_h + 1.5
+        tail = makers.poly([(x0 - side * k * 0.4, cy - k * 0.6), (x0 + side * k * 1.2, cy - k * 0.6), (x1 + side * k * 0.9, low),
+                            (x1, low + k * 0.9), (x1 - side * k * 0.9, low)])
+        tails = tails + tail
+    knot = _round2d(CS.square((2 * k, 2.3 * k), True).translate((0, cy)), k * 0.4)
+    tab = CS.square((tab_w, cy)).translate((-tab_w / 2, 0.0))
+    flat = _round2d(loops + tails, 0.8) + knot + tab
+    bow = makers.soft_extrude(flat, pt, 0.0, 0.6)
+    top = makers.soft_letters(knot.offset(-0.4, ROUND), 1.0, pt)
+    return bow, top, cy
+
+
+def _bow_standing(bow, knot, b):
+    """The flat bow stood up in its socket, as it is used: its front (where the knot stands proud) facing the front."""
+    r, _ = seat_of(b)
+    _, _, _, pt, _, tab_h = _bow_sizes(b)
+    t = max(3.0, 0.06 * b)
+    _, bd, bh, _ = _bow_socket(b, t, 0.15)
+    move = (0.0, -(r + bd / 2) + pt / 2, bh - tab_h)
+    return bow.rotate((90, 0, 0)).translate(move), knot.rotate((90, 0, 0)).translate(move)
+
+
+def topper_pieces(kind, b, fit):
+    """A topper, both as it is used (on the ball) and as it prints: (used main, used details, printed main, printed details).
+    Every topper prints as it is used, except the bow, which prints flat and pushes into its socket."""
+    main, accent = topper_parts(kind, b)
+    if kind != "bow":
+        return main, accent, main, accent
+    t = max(3.0, 0.06 * b)
+    _, _, _, slot = _bow_socket(b, t, fit)
+    main = main - slot
+    bow, knot, _ = bow_piece(b)
+    up, up_knot = _bow_standing(bow, knot, b)
+    away = makers.size_of(main.project())[0] / 2 + makers.size_of(bow.project())[1] / 2 + 6
+    flat_bow = bow.rotate((0, 0, 90))
+    fb = flat_bow.bounding_box()
+    shift = (away - (fb[0] + fb[3]) / 2 + 0.0, -(fb[1] + fb[4]) / 2, 0.0)
+    return main + up, up_knot, main + flat_bow.translate(shift), knot.rotate((0, 0, 90)).translate(shift)
+
+
+def topper_parts(kind, b):
+    """A topper for a round ball of radius b, standing on its flat ring at z = 0, the ball's top below it.
+    Returns (the main part, the details in a second colour); either may be empty."""
+    r, _ = seat_of(b)
+    t = max(3.0, 0.06 * b)                                   # walls: 3 mm at least, whatever the size
+    r_out = r + t
+    accent = M()
+    if kind == "crown":
+        n, rise, low = 6, 0.5 * b, 0.2 * b
+        length = 2 * math.pi * (r + t / 2)
+        step = length / n
+        pts = [(0.0, 0.0), (length, 0.0)]
+        top = [(length, low)]
+        for k in range(n, 0, -1):                          # points with round tips, valleys between
+            top += [((k - 0.5) * step, rise), ((k - 1) * step, low)]
+        outline = makers.poly(pts + top)
+        soft = max(2.5, 0.045 * b)
+        outline = outline.offset(-soft, ROUND, circular_segments=32).offset(soft, ROUND, circular_segments=32)    # soft tips
+        band = _wrap(outline.translate((-length / 2, 0)), r, t)
+        jewels = []
+        jr = max(2.0, 0.055 * b)
+        for k in range(n):                                  # a round jewel under each point
+            ang = 2 * math.pi * (k + 0.5) / n - math.pi
+            j = M.cylinder(r_out + 2.0, jr, jr, 48).rotate((90, 0, 0)).translate((0, 0, low * 0.5)).rotate((0, 0, math.degrees(ang)))
+            jewels.append(j)
+        gems = M.batch_boolean(jewels, manifold3d.OpType.Add)
+        main, accent = band - gems, band ^ gems
+    elif kind == "party":
+        H = 2.6 * r_out
+        outer = M.cylinder(H, r_out, 0.0, SEG)
+        inner = M.cylinder(H * r / r_out, r, 0.0, SEG).translate((0, 0, -0.01))
+        hat = outer - inner
+        stripes = M.batch_boolean([M.cube((400.0, 400.0, H * 0.12)).translate((-200.0, -200.0, H * f)) for f in (0.14, 0.42)],
+                                  manifold3d.OpType.Add)
+        rp = max(4.0, 0.15 * b)
+        c = H + rp * 0.55
+        pom = M.batch_hull([M.sphere(rp, 64).translate((0, 0, c)), M.sphere(0.3, 8).translate((0, 0, c - rp * 1.42))])
+        hat = hat - pom
+        main, accent = hat - stripes, (hat ^ stripes) + pom
+    elif kind == "cap":
+        dome = M.sphere(r_out, SEG).scale((1.0, 1.0, (r + LIP + t) / r_out)) ^ M.cube((1000.0, 1000.0, 1000.0)).translate((-500.0, -500.0, 0.0))
+        brim_cs = (CS.circle(1.0, 96).scale((r_out * 0.95, r_out * 0.95)).translate((0, -r_out * 0.62))) - CS.circle(r_out - 0.5, SEG)
+        brim = brim_cs.extrude(3.0)
+        bump = M.cylinder(3.0, max(3.0, 0.06 * b), max(3.0, 0.06 * b), 48).translate((0, 0, r + LIP + t - 1.2))
+        main, accent = dome - bump, brim + bump
+    elif kind == "ears":
+        band = _ring(r, r_out, max(3.0, 0.09 * b))
+        ew, eh = 0.38 * b, 0.95 * b
+        ear = makers.poly([(-ew * 0.32, 0.0), (ew * 0.32, 0.0), (ew * 0.5, eh * 0.45), (ew * 0.36, eh * 0.85), (0.0, eh),
+                           (-ew * 0.36, eh * 0.85), (-ew * 0.5, eh * 0.45)])
+        ear = _round2d(ear, ew * 0.3)
+        inner = _round2d(makers.poly([(-ew * 0.16, eh * 0.2), (ew * 0.16, eh * 0.2), (ew * 0.28, eh * 0.5), (ew * 0.18, eh * 0.8),
+                                      (0.0, eh * 0.9), (-ew * 0.18, eh * 0.8), (-ew * 0.28, eh * 0.5)]), ew * 0.12)
+        main, accent = band, M()
+        for side in (-1, 1):
+            x = side * (r + t / 2)
+            et = max(5.0, 0.1 * b)                            # chunky ears, not cardboard
+            whole = _flat_part(ear, et, x, 0.0, side * 12.0)
+            pink = _flat_part(inner, et, x, 0.0, side * 12.0)
+            main = main + (whole - pink)
+            accent = accent + (pink ^ whole)
+    elif kind == "bow":                                       # the ring with a socket at the front; the bow itself plugs in
+        bw_, bd_, bh_, _ = _bow_socket(b, t, 0.15)
+        main = _ring(r, r_out, max(3.0, 0.07 * b)) + M.cube((bw_, bd_, bh_)).translate((-bw_ / 2, -(r + bd_), 0.0))
+    else:
+        return M(), M()
+    outer_cut = r_out if kind == "ears" else None
+    main = _clear_the_ball(main, r, outer_cut)
+    accent = _clear_the_ball(accent, r, outer_cut) if not accent.is_empty() else accent
+    if not accent.is_empty():
+        main = main - accent
+
+    def no_crumbs(part):
+        if part.is_empty():
+            return part
+        bits = [q for q in part.decompose() if q.volume() > 1.0]
+        return M.compose(bits) if bits else M()
+    return no_crumbs(main), no_crumbs(accent)
+
+
+# ----------------------------------------------------------------------------
 # A picture of how it looks with the light on
 # ----------------------------------------------------------------------------
 GLOW = np.array([[0.0, 34, 14, 4], [0.12, 120, 58, 14], [0.35, 232, 142, 52], [0.65, 255, 204, 124], [1.0, 255, 246, 220]])
@@ -640,6 +859,10 @@ def ball_lamp(s, output, folder=None, bed=None):
             used = (ball + laces) - hole
         used = M.compose([q for q in used.decompose() if q.volume() > 1.0])   # (no specks where a lace meets a thin seam)
         ball = used + foot
+    topper = s.get("topper", "none")
+    if topper != "none" and kind != "football":               # the low rim the topper drops over
+        rim = ball_rim(b, makers_fit())
+        ball, used = ball + rim, used + rim
     ball, used = ball.translate((0, 0, -z_cut)), used.translate((0, 0, -z_cut))
     if lace_part is not None:
         lace_part = lace_part.translate((0, 0, -z_cut))
@@ -658,6 +881,16 @@ def ball_lamp(s, output, folder=None, bed=None):
     made.add(s["base_slot"], base.translate((shift, 0, 0)), "base")
     if not words_on_base.is_empty():
         made.add(s["words_slot"], words_on_base.translate((shift, 0, 0)), "words on the base")
+    hat, hat_detail = M(), M()
+    if topper != "none" and kind == "football":
+        made.notes.append("Toppers are for round balls: the football lamp is made without one.")
+    elif topper != "none":
+        hat, hat_detail, hat_print, detail_print = topper_pieces(topper, b, makers_fit())
+        hb = hat_print.bounding_box()
+        place = shift + makers.size_of(base.project())[0] / 2 + 8 - hb[0]
+        made.add(s["topper_slot"], hat_print.translate((place, 0, 0)), "topper")
+        if not detail_print.is_empty():
+            made.add(s["topper2_slot"], detail_print.translate((place, 0, 0)), "topper details")
     # the picture shows the ball on its base, the way it is used
     seen = used.translate((0, 0, z_cut))                      # its middle back at the origin
     if kind == "football":
@@ -667,6 +900,11 @@ def ball_lamp(s, output, folder=None, bed=None):
         made.preview.append((int(s["lace_slot"]), lace_part.translate((0, 0, z_cut)).rotate((0, -90, 0)).translate((0, 0, middle)), "laces"))
     if not words_on_base.is_empty():
         made.preview.append((s["words_slot"], words_on_base, "words on the base"))
+    if not hat.is_empty():
+        _, rest = seat_of(b)
+        made.preview.append((s["topper_slot"], hat.translate((0, 0, middle + rest)), "topper"))
+        if not hat_detail.is_empty():
+            made.preview.append((s["topper2_slot"], hat_detail.translate((0, 0, middle + rest)), "topper details"))
     made.view = "front"
     lit = lit_picture(kind, a, b, wall, design, marks, seam_w, z_cut)
     made.home = lit
@@ -699,6 +937,14 @@ def ball_lamp(s, output, folder=None, bed=None):
     if not words_on_base.is_empty():
         made.notes.append("The words on the base stand out round its front, in their own colour (swap filament for the last layers of the "
                           "letters, or print it all in one colour).")
+    if not hat.is_empty():
+        if topper == "bow":
+            made.notes.append("The bow prints lying flat, with its knot standing 1 mm proud in the details colour; push its tab "
+                              "into the slot at the front of the ring.")
+        made.notes.append(f"{TOPPERS[topper]} sits on top: print it standing on its flat ring, with no supports"
+                          + (", in two colours (the details are the second)" if not hat_detail.is_empty() else "")
+                          + ". Its ring drops over the low rim on top of the ball, so it sits in the middle and can't slide off, and it lifts "
+                          "off when you want the ball plain. It sits above the picture.")
     made.notes.append(f"The base holds a light {s['light_w']:g} mm wide and {s['light_h']:g} mm tall inside it. Use a battery or USB LED puck light only: "
                       "never a candle or a hot bulb under a printed ball.")
     return made
@@ -725,6 +971,9 @@ TEMPLATES = {
                    MM("wall", "Plain wall", 1.6, 1.2, 3, step=0.1), when(MM("min_t", "Design: thinnest (brightest)", 0.7, 0.6, 1.5, step=0.1), photo=[True]),
                    when(MM("max_t", "Design: thickest (darkest)", 2.8, 1.8, 4, step=0.1), photo=[True]),
                    when(MM("seam", "Seam width", 2.0, 1, 5, step=0.2), marks=[True]),
+                   when(CHOICE("topper", "Something on top", "none", TOPPERS), ball=["basketball", "soccer", "plain"]),
+                   when(SLOT("topper_slot", "Topper colour", 7), topper=["crown", "cap", "ears", "bow", "party"]),
+                   when(SLOT("topper2_slot", "Topper details colour (jewels, stripes, inner ears)", 6), topper=["crown", "cap", "ears", "bow", "party"]),
                    SLOT("slot", "Ball colour (white)", 1), SLOT("base_slot", "Base colour", 3), SLOT("words_slot", "Base words colour", 1),
                    SLOT("lace_slot", "A football's laces (pick black for the darkest laces)", 1)]},
 }

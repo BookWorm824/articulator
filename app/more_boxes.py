@@ -56,9 +56,10 @@ def words_in(text, font, w, h, biggest=14):
 KNUCKLE_R = 3.5          # the hinge's size: fixed, it never grows with the box
 
 
-def hinged_parts(s):
+def hinged_parts(s, inside=None):
     """The box and lid, printed open side by side (lid upside down behind the box), plus the hinge angle line height,
-    the lid's name inlay and the lid in its closed position (for checking)."""
+    the lid's name inlay and the lid in its closed position (for checking). Give `inside` a dict to have it filled with
+    the dividers' details (see box_inside)."""
     g = moving_gap()
     fit = fit_gap(0.1)
     wall, floor = s["wall"], 2.0
@@ -78,7 +79,16 @@ def hinged_parts(s):
     lip_o = makers.rounded_rect(iw - 2 * fit, idp - 2 * fit, max(cr - wall - fit, 0.5)).translate((0, yc))
     lip_i = makers.rounded_rect(iw - 2 * fit - 2.4, idp - 2 * fit - 2.4, max(cr - wall - fit - 1.2, 0.5)).translate((0, yc))
     lid = lid + extrude(lip_o - lip_i, lip_h + 0.5, h - lip_h)
-    name = words_in(s["text"], s["font"], iw - 4, idp - 4, s["letter_mm"]).translate((0, yc)) if s["text"].strip() else CS()
+    # the dividers, rails and finger scoops inside (they stay clear of the lid's rim, which tucks into the box)
+    if "divider" in s:
+        ins = box_inside(s, inner, iw, idp, yc, floor, h, (lip_o - lip_i), h - lip_h)
+    else:                                                 # other tools that borrow this box (the card box) have no dividers
+        ins = {"add": M(), "plates": [], "xs": [], "ys": [], "lines": [], "warnings": [], "cells": []}
+    if inside is not None:
+        inside.update(ins)
+    if not ins["add"].is_empty():
+        box = box + ins["add"]
+    name =words_in(s["text"], s["font"], iw - 4, idp - 4, s["letter_mm"]).translate((0, yc)) if s["text"].strip() else CS()
     name_solid = M()
     if not name.is_empty():
         name_solid = extrude(name, 0.6, 2 * h - 0.6)
@@ -124,6 +134,96 @@ def hinged_parts(s):
     return box, lid_open, name_open, h, g
 
 
+RAIL = 1.2               # the little rails on the walls that hold a slide-in divider: 1.2 mm wide, 1.2 mm out from the wall
+DIVIDER_KINDS = {"printed": "Printed in the box", "slot": "Printed flat, slide into slots"}
+
+
+def box_inside(s, inner, iw, idp, yc, floor, h, lip, lip_z):
+    """Dividers (printed in, or flat plates that slide into rails on the walls), with finger scoops at the front of each
+    compartment. `inner` is the inside outline, `lip` the lid's rim (a flat ring) that comes down into the box to
+    `lip_z` when it is shut. Returns {"add": what joins the box, "plates": [(name, standing in place, laid flat)],
+    "xs", "ys": the dividers' spots, "lines": the hint for the page's drag handles, "warnings", "cells": (cx, cy)}."""
+    from . import boxes
+    t = float(s["divider"])
+    slot = s["div_kind"] == "slot"
+    sg = fit_gap(0.025)                                   # a slide-in divider's play each side (0.175 mm on the usual fit)
+    smallest = 10.0                                       # room for a finger
+    xs, wx = boxes.divider_spots(s["dividers_x"], s["cols"], iw, t, smallest)
+    ys, wy = boxes.divider_spots(s["dividers_y"], s["rows"], idp, t, smallest)
+    x0, y0 = -iw / 2, yc - idp / 2                        # the inside's left and front
+    top = h - 0.5                                         # the dividers' top: just under the lid when it is shut,
+    low = lip_z - 0.5                                     # and lower where the lid's rim tucks in along the walls
+    clear = extrude(lip.offset(0.4, ROUND), h, low)
+    tall = top - floor + 1
+    reach = extrude(inner.offset(0.6, ROUND), tall, floor - 1)     # up to (and a little into) the walls
+    room = extrude(inner.offset(-sg, ROUND), tall, floor)          # a slide-in plate stops just short of the walls
+    BIG = 2 * (iw + idp) + 50
+
+    def slab(axis, p, w, z0=floor - 0.5, z1=top):
+        if axis == 0:
+            return M.cube((w, BIG, z1 - z0)).translate((x0 + p - w / 2, yc - BIG / 2, z0))
+        return M.cube((BIG, w, z1 - z0)).translate((-BIG / 2, y0 + p - w / 2, z0))
+
+    out = {"xs": xs, "ys": ys, "warnings": wx + wy, "plates": [], "add": M(),
+           "cells": (boxes.cells_between(xs, iw, t), boxes.cells_between(ys, idp, t))}
+    add = []
+    mid = (floor + top) / 2
+    if not slot:
+        for axis, spots in ((0, xs), (1, ys)):
+            for p in spots:
+                add.append(slab(axis, p, t) ^ reach)
+    else:
+        ring = extrude(inner.offset(0.6, ROUND) - inner.offset(-RAIL, ROUND), low - floor + 0.5, floor - 0.5)
+        n = 0
+        for axis, spots, others in ((0, xs, ys), (1, ys, xs)):
+            for p in spots:
+                for side in (-1, 1):                      # a rail each side of the plate, along every wall it meets
+                    add.append(slab(axis, p + side * (t / 2 + sg + RAIL / 2), RAIL, floor - 0.5, low) ^ ring)
+                plate = slab(axis, p, t, floor, top) ^ room
+                for q in others:                          # where the plates cross, they slot together half way
+                    w = t + 2 * sg
+                    if axis == 0:                         # across-plates: slots from the top
+                        cut = M.cube((t + 2, w, top)).translate((x0 + p - t / 2 - 1, y0 + q - w / 2, mid - 0.2))
+                    else:                                 # front-to-back plates: slots from the bottom
+                        cut = M.cube((w, t + 2, mid + 0.2 - floor + 1)).translate((x0 + q - w / 2, y0 + p - t / 2 - 1, floor - 1))
+                    plate = plate - cut
+                plate = plate - clear
+                n += 1
+                out["plates"].append((f"divider {n}", plate, _lay_flat(plate, axis)))
+    if s["scoop"]:
+        cy = out["cells"][1]
+        rmax = min(14.0, low - floor - 0.5)
+        for (a, b) in cy:
+            r = min(rmax, (b - a) * 0.45)
+            if r < 2:
+                continue
+            gap = slot and a > 0                          # (in front of a slide-in plate: leave its play)
+            ya = y0 + a + (sg if gap else 0)
+            # a quarter round filling the corner between the floor and the compartment's front: no overhang, things slide out
+            sq = M.cube((BIG, r + (0 if gap else 0.3), r + 0.3)).translate((-BIG / 2, ya - (0 if gap else 0.3), floor - 0.3))
+            cyl = along_x(M.cylinder(BIG + 2, r, r, 64)).translate((-BIG / 2 - 1, ya + r, floor + r))
+            fillet = (sq - cyl) ^ reach
+            if slot:                                      # a gap where each across-plate stands
+                for p in xs:
+                    fillet = fillet - slab(0, p, t + 2 * sg, floor - 1, top)
+            add.append(fillet)
+    if add:
+        out["add"] = M.batch_boolean(add, ADD) - clear
+    out["lines"] = [
+        {"key": "dividers_x", "count_key": "cols", "axis": 0, "zero": x0, "span": iw, "thick": t, "smallest": smallest,
+         "spots": xs, "across": (y0, y0 + idp), "top": top},
+        {"key": "dividers_y", "count_key": "rows", "axis": 1, "zero": y0, "span": idp, "thick": t, "smallest": smallest,
+         "spots": ys, "across": (x0, x0 + iw), "top": top}]
+    return out
+
+
+def _lay_flat(plate, axis):
+    """A divider plate, standing as it sits in the box, laid flat on its side for printing (centred, on the bed)."""
+    flat = plate.rotate((0, 90, 0)).rotate((0, 0, 90)) if axis == 0 else plate.rotate((90, 0, 0))
+    b = flat.bounding_box()
+    return flat.translate((-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2]))
+
+
 def _brace(xa, xb, yw, h, r, g):
     """A 45 degree brace under a knuckle (so it prints without support): a triangle in the y-z plane, run along x."""
     tri = makers.poly([(0, h - r), (yw, h - r), (yw, h - r - abs(yw))])
@@ -133,11 +233,35 @@ def _brace(xa, xb, yw, h, r, g):
 
 
 def hinged_box(s, output):
+    from . import boxes
     made = Made()
-    box, lid, name, h, g = hinged_parts(s)
+    ins = {}
+    box, lid, name, h, g = hinged_parts(s, ins)
     made.add(s["box_slot"], box, "box")
     made.add(s["lid_slot"], lid, "lid")
     made.add(s["text_slot"], name, "name")
+    made.warnings += ins["warnings"]
+    if ins["plates"]:
+        # the slide-in dividers print flat in a row in front of the box; the picture shows them slotted in
+        bb = box.bounding_box()
+        y = bb[1] - 6
+        made.preview = list(made.solids)
+        for title, standing, flat in ins["plates"]:
+            fb = flat.bounding_box()
+            made.add(s["div_slot"], flat.translate((0, y - fb[4], 0)), title)
+            made.preview.append((s["div_slot"], standing, title + " (shown slotted in)"))
+            y -= (fb[4] - fb[1]) + 4
+    cx, cy = ins["cells"]
+    if len(cx) * len(cy) > 1:
+        made.notes.append(boxes.compartment_words(cx, cy))
+        if ins["plates"]:
+            made.notes.append(f"The {len(ins['plates'])} dividers print flat in front of the box and slide into the little rails "
+                              "on the walls (where they cross, they slot together half way). The picture shows them in place.")
+        else:
+            made.notes.append("The dividers print with the box. They dip down at the walls so the lid's rim can close over them.")
+    if s["scoop"]:
+        made.notes.append("Each compartment has a curved scoop at the front, so small things slide out to your finger.")
+    boxes.divider_handles(made, ins["lines"])
     made.notes.append(f"Prints open, in one go, with the hinge already joined ({g:.2f} mm gap). The lid prints upside down "
                       "behind the box: no supports. When it's cool, open and close it a few times to free the hinge. "
                       "A little rim under the lid holds it shut.")
@@ -375,14 +499,28 @@ def mould(s, output):
     return made
 
 
+def _divider_fields():
+    """The same divider settings as the Storage tray's (boxes.divider_fields; written out here because makers.py may
+    load this file before boxes.py)."""
+    return [F("cols", "Compartments across", "number", 1, min=1, max=12, step=1),
+            F("dividers_x", "Where the dividers go, left to right (mm from the inside left, or evenly)", "text", "evenly"),
+            F("rows", "Compartments front to back", "number", 1, min=1, max=12, step=1),
+            F("dividers_y", "Where the dividers go, front to back (mm from the inside front, or evenly)", "text", "evenly")]
+
+
 TEMPLATES = {
     "hinged_box": {
         "title": "Box with a hinged lid", "group": "Boxes and storage", "outputs": ["3d"], "build": hinged_box,
         "about": "A box and lid that print already joined by a hinge, with a name on the lid. A little rim keeps it shut.",
         "fields": [MM("width", "Inside width", 60, 30, 200), MM("depth", "Inside depth", 40, 20, 200), MM("height", "Inside height", 24, 12, 120),
+                   *_divider_fields(),
+                   CHOICE("div_kind", "Dividers", "printed", DIVIDER_KINDS),
+                   CHECK("scoop", "A finger scoop at the front of each compartment", False),
                    MM("wall", "Wall thickness", 2, 1.2, 4, step=0.2), MM("corner", "Corner rounding", 4, 0, 20),
+                   MM("divider", "Divider thickness", 1.6, 1.2, 4, step=0.1),
                    TEXT("", label="Name on the lid (optional)"), FONT("Fredoka Bold"), MM("letter_mm", "Biggest letter height", 14, 6, 40),
-                   SLOT("box_slot", "Box colour", 1), SLOT("lid_slot", "Lid colour", 2), SLOT("text_slot", "Name colour", 3)]},
+                   SLOT("box_slot", "Box colour", 1), SLOT("lid_slot", "Lid colour", 2), SLOT("text_slot", "Name colour", 3),
+                   makers.when(SLOT("div_slot", "Divider colour", 4), div_kind=["slot"])]},
     "maze_box": {
         "title": "Maze gift box", "group": "Games and puzzles", "outputs": ["3d"], "build": maze_box,
         "about": "A gift box that only opens by steering a hidden peg through a maze. Put money or a gift card inside.",

@@ -14,7 +14,7 @@ import manifold3d
 import numpy as np
 
 from . import makers
-from .makers import CHOICE, MM, SLOT, F, Made
+from .makers import CHOICE, MM, SLOT, F, Made, when
 
 M = manifold3d.Manifold
 CS = manifold3d.CrossSection
@@ -22,7 +22,8 @@ ADD = manifold3d.OpType.Add
 GROUP = "Workshop"
 ROOM = 0.35                 # the room between the hat and the head, all round (mm)
 SKULL = 0.3                 # the crown starts where a level slice of the head is at least this much of its widest slice
-STYLES = {"santa": "Santa hat", "party": "Party hat", "top": "Top hat"}
+STYLES = {"santa": "Santa hat", "party": "Party hat", "top": "Top hat", "elf": "Elf hat",
+          "model": "Your own hat (a model from a picture: a crown, a wizard hat...)"}
 HOLDS = {"magnets": "Two small magnets (round, 6 x 3 mm): one in the hat, one in the head", "peg": "A peg into a hole in the head",
          "shape": "Just its shape (it rests on the head)"}
 MAGNET = (6.0, 3.0)         # the magnets: round, this wide and this thick (mm); the commonest small size
@@ -80,6 +81,16 @@ def hat_shape(style, r):
     elif style == "party":
         body = M.cylinder(2.3 * r, 0.98 * r, 0.06 * r, 72)
         trim = _ring(0.6 * r, 1.08 * r, 0.0, 0.3 * r, 0.1 * r) + M.sphere(0.22 * r, 48).translate((0, 0, 2.3 * r))
+    elif style == "elf":                                      # a tall cone that flops over to one side, a bell on its tip, a zigzag cuff
+        body = _chain((0.95 * r, (0, 0, 0.35 * r)), (0.55 * r, (0.05 * r, 0, 1.25 * r)), (0.3 * r, (0.35 * r, 0, 2.0 * r)),
+                      (0.17 * r, (0.85 * r, 0, 2.3 * r)), (0.12 * r, (1.3 * r, 0, 2.2 * r)))
+        cuff = _ring(0.55 * r, 1.12 * r, 0.0, 0.5 * r, 0.12 * r)
+        for k in range(10):                                   # the cuff's top edge in points (they point up: nothing overhangs)
+            a = 2 * math.pi * (k + 0.5) / 10
+            notch = M.cylinder(0.32 * r, 0.0, 0.2 * r, 4).rotate((0, 0, 45)).scale((1.0, 0.5, 1.0)) \
+                .translate((0, 0, 0.18 * r)).rotate((0, 0, math.degrees(a)))
+            cuff = cuff - notch.translate((1.12 * r * math.cos(a), 1.12 * r * math.sin(a), 0.0))
+        trim = cuff + M.sphere(0.26 * r, 48).translate((1.42 * r, 0, 2.05 * r))
     else:                                                     # a top hat
         body = M.cylinder(1.5 * r, 0.86 * r, 0.9 * r, 72).translate((0, 0, 0.1 * r)) + _ring(0.3 * r, 1.4 * r, 0.0, 0.2 * r, 0.07 * r)
         trim = _ring(0.8 * r, 0.93 * r, 0.2 * r, 0.52 * r, 0.03 * r)
@@ -123,12 +134,22 @@ def figure_hat(s, output, folder=None, bed=None):
         made.warnings.append("The head is too small for a hat at this size. Make the figure taller.")
         return made
     at = (crown["at"][0], crown["at"][1], crown["at"][2] - float(s["down"]) / 100.0 * r)       # the hat's rim sits a little below the crown
-    body, trim = hat_shape(s["style"], r)
+    if s["style"] == "model":                                 # your own hat from a picture: sized to the head, its underside fitted below
+        from . import finishing
+        try:
+            body = finishing.model_piece(s["hat_model"], folder, 2.3 * r, flat=0.4)
+        except Exception as e:                                # noqa: BLE001 - a model that can't be used is said plainly
+            made.warnings.append(str(e))
+            return made
+        trim = M()
+    else:
+        body, trim = hat_shape(s["style"], r)
     turn = lambda part: part.rotate((0.0, 0.0, float(s["turn"]))).translate(at)      # noqa: E731
     body, trim = turn(body), turn(trim)
-    tall = max(body.bounding_box()[5], trim.bounding_box()[5]) - at[2]
+    tall = max(body.bounding_box()[5], trim.bounding_box()[5] if not trim.is_empty() else -1e9) - at[2]
     space = room_for(head, at, r, tall)
-    body, trim = pendant.whole(body - space, 2.0), pendant.whole(trim - space, 2.0)
+    body = pendant.whole(body - space, 2.0)
+    trim = pendant.whole(trim - space, 2.0) if not trim.is_empty() else trim
     inside = (turn(M.cylinder(tall, 1.2 * r, 1.2 * r, 48)) ^ space).volume()
     if inside < 0.02 * (body.volume() + trim.volume()):
         made.warnings.append("The hat only just touches the head, so it will not sit well. Set it lower with 'How far down it sits'.")
@@ -148,7 +169,7 @@ def figure_hat(s, output, folder=None, bed=None):
             body = body + M.cylinder(long_ + ROOM + 0.5, d / 2, d / 2, 32).translate((cx, cy, top - long_))
             hole = M.cylinder(long_ + 1.0 + 2.0, d / 2 + fit + 0.1, d / 2 + fit + 0.1, 32).translate((cx, cy, top - long_ - 1.0))
         held = figure - hole
-    worn = [(int(s["slot"]), body, "hat"), (int(s["trim_slot"]), trim, "trim")]
+    worn = [(int(s["slot"]), body, "hat")] + ([(int(s["trim_slot"]), trim, "trim")] if not trim.is_empty() else [])
     low = min(part.bounding_box()[2] for _, part, _ in worn)
     mid = (-at[0], -at[1], -low)
     for slot, part, name in worn:
@@ -161,7 +182,7 @@ def figure_hat(s, output, folder=None, bed=None):
     made.preview = worn + [(8, held if held is not None else figure, "your figure" + (" (a copy with the hole)" if held is not None else " (not made here)"))]
     made.view = "front"
     hb = np.array([part.bounding_box() for _, part, _ in worn])
-    made.notes.append(f"A {STYLES[s['style']].lower()} for a figure {float(s['tall']):g} mm tall: {hb[:, 3].max() - hb[:, 0].min():.0f} mm across and "
+    made.notes.append(f"{'Your own hat' if s['style'] == 'model' else 'A ' + STYLES[s['style']].lower()} for a figure {float(s['tall']):g} mm tall: {hb[:, 3].max() - hb[:, 0].min():.0f} mm across and "
                       f"{hb[:, 5].max() - hb[:, 2].min():.0f} mm tall. Its underside is the shape of the figure's own head with {ROOM:g} mm of room, "
                       "so it sits where it should, lifts straight off and drops back on.")
     if not has_neck:
@@ -185,11 +206,16 @@ def figure_hat(s, output, folder=None, bed=None):
 TEMPLATES = {
     "figure_hat": {
         "title": "Hat for a figure", "group": GROUP, "outputs": ["3d"], "build": figure_hat, "needs_folder": True,
-        "about": "A hat that fits itself to your figure's head (your own model from Tripo): a Santa hat, a party hat or a top hat. "
+        "picture_style": __import__("app.chatgpt", fromlist=["STYLES"]).STYLES["hat_model"],
+        "about": "A hat that fits itself to your figure's head (your own model from Tripo): a Santa hat, an elf hat, "
+                 "a party hat or a top hat. "
                  "It sits on the crown between the ears and lifts off, so one figure can have several.",
         "fields": [F("figure", "The figure (your model from Tripo)", "model", "sample:pup"),
                    MM("tall", "The figure's height", 120, 30, 250, step=5),
                    CHOICE("style", "Hat", "santa", STYLES),
+                   when(F("picture", "A picture of your hat (ChatGPT draws it; Tripo or Meshy makes the model)", "picture", "sample:bear",
+                          subject="a golden king's crown with three round jewels"), style=["model"]),
+                   when(F("hat_model", "Your hat (your model)", "model", "sample:pebble"), style=["model"]),
                    F("size", "Hat size (% of the usual fit)", "number", 100, min=60, max=160, step=5),
                    F("down", "How far down it sits (%)", "number", 35, min=0, max=90, step=5),
                    F("turn", "Turn the hat (degrees)", "number", 0, min=-180, max=180, step=15),

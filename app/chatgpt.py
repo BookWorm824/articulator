@@ -49,6 +49,44 @@ STYLES = {
     "lithophane": _PHOTO, "lampshade": _PHOTO, "engrave_prep": _PHOTO,
     "ball_lamp": ("A clear, sharp photograph-style picture with strong contrast between light and dark areas, the subject large and "
                   "centred, a simple dark or plain background, no text. It will glow through a lamp, so light areas should be the subject."),
+    # pictures to turn into a 3D model (Tripo or Meshy) for "Make my model move": what the owner's training videos showed
+    # works, in our own words. A flexi critter has to lie flat in a straight line; a figure needs its arms clear of its body.
+    "flexi_critter": ("A chunky, cute toy seen exactly from the side, orthographic, no perspective. It lies flat on its belly in one "
+                      "straight line from nose to tail, chin resting on the ground, legs splayed out flat to both sides the same way. "
+                      "One solid piece with no gaps, smooth matte vinyl-toy surfaces, no fur, whiskers, spikes or thin parts. "
+                      "Perfectly symmetrical and not turned even a little. Plain white background, soft even light, no text."),
+    "mini_flexi": ("A cute chibi figure standing straight, seen exactly from the front, orthographic, no perspective. Big round head, "
+                   "short body, arms hanging down with a small gap between each arm and the body, feet slightly apart. Chunky simple "
+                   "shapes, one solid piece, no loose hair strands, no thin or floating parts, smooth matte vinyl-toy surfaces. "
+                   "Perfectly symmetrical. Plain white background, soft even light, no text."),
+"game_piece": ("A chunky, cute toy game piece about 3 cm tall: one character or object standing on its own flat bottom, "
+                   "front three-quarter view, simple rounded shapes, big friendly features as shallow shapes, no base or plinth, "
+                   "no thin or floating parts, smooth matte vinyl-toy look. One subject, centred, plain white background, soft even "
+                   "light, no text."),
+    "character_scoop": ("One ice-cream scoop that is a cute character: a round, slightly squashed ball of ice cream with a smiling face "
+                   "and simple chunky features (ears, a hat or a nose), sitting on its own flat round bottom, no cone, no bowl. "
+                   "Front three-quarter view, soft rounded shapes, matte vinyl-toy look, plain white background, soft even light, no "
+                   "text, no thin or floating parts."),
+    "sleeve_model": ("One chunky object that is roughly a fat upright cylinder, as wide as it is tall or a little taller, so it can "
+                     "be hollowed to hold a drink can: front three-quarter view, standing on a flat round bottom, nothing sticking out "
+                     "far, any arms or details pressed close against the body. Matte vinyl-toy look, plain white background, soft "
+                     "even light, no text, no thin or floating parts."),
+    "hat_model": ("One hat on its own, no head and no person: front three-quarter view, chunky and toylike, softly rounded, open "
+                 "underneath with a round rim that would sit on a head, any decoration chunky and joined to it. Matte vinyl-toy "
+                 "look, plain white background, soft even light, no text, no thin or floating parts."),
+    "cookie_roller": ("A simple drawing in thick, even black lines on plain white, to press into a cookie: one small closed outline "
+                      "with a few bold inside lines, no colour, no fill, no shading, no tiny details, no text."),
+    "cutter_set": ("One piece of a matching set of cookie cutters, drawn in thick, even black lines on plain white: one closed "
+                   "outline with a few bold inside lines, no colour, no fill, no shading, no tiny details, no text."),
+    "clicker": ("A cute flat cartoon design for a small chunky keychain button: one subject filling the frame, a bold simple "
+                "silhouette with no thin parts, three or four flat colours, thick dark outlines, no shading, centred on a plain "
+                "white background, no text."),
+    "phone_stand": ("A bold flat cartoon picture for a small upright panel, taller than it is wide: one subject filling the frame, "
+                    "big simple shapes, four flat colours at most, thick dark outlines, no shading, no tiny details, plain white "
+                    "background, no text."),
+    "tool_tray": ("A realistic photo taken from straight above of one plain white sheet of paper lying flat on a darker table, the "
+                  "whole sheet showing. A few everyday hand tools lie on the paper, well apart and fully inside it. Soft even "
+                  "light, no strong shadows, no text, no logos."),
 }
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -57,31 +95,167 @@ def _codex():
     return shutil.which("codex")
 
 
-def _env():
-    """Codex's surroundings, minus any API key, so it can only use your ChatGPT sign-in."""
+# ----------------------------------------------------------------------------
+# More than one ChatGPT account (the owner, 4 December 2026: "my sister has 2 accounts, and once she signs in, it won't
+# let her change"). The first account is the ChatGPT sign-in Codex already has on this computer; Articulator never signs
+# it out (other programs may use it too). Each account added here gets its own Codex folder (CODEX_HOME), where Codex
+# itself keeps that account's sign-in: Articulator never opens, reads or copies what is in it. Switching is choosing
+# which folder Codex is pointed at, so nobody has to sign out and in again.
+# ----------------------------------------------------------------------------
+ACCOUNTS_DIR = Path(os.environ.get("APPDATA") or Path.home()) / "Articulator" / "chatgpt_accounts"
+ACCOUNTS_FILE = ACCOUNTS_DIR / "accounts.json"
+MAIN = "main"
+MAIN_NAME = "The ChatGPT account already on this computer"
+NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+WHERE = ("In the ChatGPT window press “Change or add an account”, then “Sign in” next to it "
+         "(or pick an account that is signed in).")
+
+
+def _book() -> dict:
+    try:
+        d = json.loads(ACCOUNTS_FILE.read_text(encoding="utf-8"))
+        extra = [a for a in d.get("accounts", []) if isinstance(a, dict) and re.fullmatch(r"acct\d+", str(a.get("id", "")))]
+    except (OSError, ValueError, AttributeError):
+        d, extra = {}, []
+    ids = {a["id"] for a in extra}
+    cur = d.get("current", MAIN) if d.get("current", MAIN) in ids | {MAIN} else MAIN
+    return {"current": cur, "accounts": [{"id": MAIN, "name": MAIN_NAME}] + [{"id": a["id"], "name": str(a.get("name") or a["id"])[:40]} for a in extra]}
+
+
+def _save(book: dict) -> None:
+    ACCOUNTS_DIR.mkdir(parents=True, exist_ok=True)
+    ACCOUNTS_FILE.write_text(json.dumps({"current": book["current"], "accounts": [a for a in book["accounts"] if a["id"] != MAIN]},
+                                        indent=1), encoding="utf-8")
+
+
+def _home(acct: str | None) -> Path | None:
+    """The Codex folder for an account (None for the one already on this computer)."""
+    acct = acct or _book()["current"]
+    return None if acct == MAIN else ACCOUNTS_DIR / acct
+
+
+def accounts() -> dict:
+    """{"current": id, "accounts": [{id, name}]}. Says nothing about who is signed in: status(id) does that."""
+    return _book()
+
+
+def add_account(name: str) -> dict:
+    """Make room for another ChatGPT account (it then needs signing in once). Returns the new account."""
+    name = " ".join(str(name or "").split())[:40] or "Another ChatGPT account"
+    book = _book()
+    used = {a["id"] for a in book["accounts"]}
+    n = 2
+    while f"acct{n}" in used:
+        n += 1
+    acct = {"id": f"acct{n}", "name": name}
+    (ACCOUNTS_DIR / acct["id"]).mkdir(parents=True, exist_ok=True)
+    book["accounts"].append(acct)
+    _save(book)
+    return acct
+
+
+def _known(acct: str) -> dict:
+    for a in _book()["accounts"]:
+        if a["id"] == acct:
+            return a
+    raise ValueError("I can't find that ChatGPT account. Close this window and open it again.")
+
+
+def use_account(acct: str) -> dict:
+    """Make pictures with this account from now on."""
+    a = _known(acct)
+    book = _book()
+    book["current"] = a["id"]
+    _save(book)
+    return a
+
+
+def rename_account(acct: str, name: str) -> dict:
+    a = _known(acct)
+    if a["id"] == MAIN:
+        raise ValueError("The account already on this computer keeps its name.")
+    book = _book()
+    for b in book["accounts"]:
+        if b["id"] == acct:
+            b["name"] = " ".join(str(name or "").split())[:40] or b["name"]
+            a = b
+    _save(book)
+    return a
+
+
+def remove_account(acct: str) -> None:
+    """Sign an added account out of Codex and forget it. The account already on this computer can't be removed here."""
+    _known(acct)
+    if acct == MAIN:
+        raise ValueError("The account already on this computer stays: other programs may use it. Add another account instead.")
+    home = ACCOUNTS_DIR / acct
+    exe = _codex()
+    if exe and home.exists():
+        try:                                                  # Codex signs itself out of that folder
+            subprocess.run([exe, "logout"], capture_output=True, text=True, timeout=60, env=_env(acct),
+                           stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    shutil.rmtree(home, ignore_errors=True)                   # (a folder Articulator made for this account)
+    book = _book()
+    book["accounts"] = [a for a in book["accounts"] if a["id"] != acct]
+    if book["current"] == acct:
+        book["current"] = MAIN
+    _save(book)
+
+
+def sign_in(acct: str) -> str:
+    """Open Codex's own sign-in for this account in a window of its own: it opens ChatGPT's sign-in page in the browser,
+    where the person signs in themselves. Articulator never sees the password or what Codex keeps afterwards."""
+    _known(acct)
+    exe = _codex()
+    if not exe:
+        raise ValueError("I can't find the Codex app on this computer. Install Codex from OpenAI first.")
+    home = _home(acct)
+    if home is not None:
+        home.mkdir(parents=True, exist_ok=True)
+    subprocess.Popen([exe, "login"], env=_env(acct), stdin=subprocess.DEVNULL, creationflags=NEW_CONSOLE)
+    return ("A small window opened and your browser should show ChatGPT's sign-in page. Sign in there with the account you "
+            "want; this list shows ✓ Signed in when it's done. (If the browser didn't open, copy the web address from the small window.)")
+
+
+def _env(acct: str | None = None):
+    """Codex's surroundings, minus any API key, so it can only use a ChatGPT sign-in: the account in use (or `acct`)."""
     env = dict(os.environ)
-    for k in ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"):
+    for k in ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "CODEX_HOME"):
         env.pop(k, None)
+    home = _home(acct)
+    if home is not None:
+        env["CODEX_HOME"] = str(home)
     return env
 
 
-def status() -> dict:
-    """Is Codex here and signed in with ChatGPT? Returns {"ok": bool, "text": a plain sentence}. Makes no picture."""
+def status(acct: str | None = None) -> dict:
+    """Is Codex here and signed in with ChatGPT, for the account in use (or `acct`)? Returns {"ok": bool, "text": a plain
+    sentence, "account": its name}. Makes no picture."""
+    try:
+        who = _known(acct or _book()["current"])
+    except ValueError as e:
+        return {"ok": False, "text": str(e), "account": ""}
+    out = {"account": who["name"], "id": who["id"]}
     exe = _codex()
     if not exe:
-        return {"ok": False, "text": "I can't find the Codex app on this computer. Install Codex from OpenAI and sign in with your ChatGPT account."}
+        return {**out, "ok": False, "text": "I can't find the Codex app on this computer. Install Codex from OpenAI and sign in with your ChatGPT account."}
+    home = _home(who["id"])
+    if home is not None and not home.exists():
+        return {**out, "ok": False, "text": f"{who['name']} isn't signed in yet. " + WHERE}
     try:
-        r = subprocess.run([exe, "login", "status"], capture_output=True, text=True, timeout=60, env=_env(),
+        r = subprocess.run([exe, "login", "status"], capture_output=True, text=True, timeout=60, env=_env(who["id"]),
                            stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
-        return {"ok": False, "text": "Codex didn't answer. Close any Codex windows and try again."}
+        return {**out, "ok": False, "text": "Codex didn't answer. Close any Codex windows and try again."}
     said = (r.stdout + " " + r.stderr).lower()
     if "logged in using chatgpt" in said:
-        return {"ok": True, "text": "Connected: Codex is signed in with your ChatGPT account. Pictures use your ChatGPT plan, not money."}
+        return {**out, "ok": True, "text": f"Connected: {who['name']} is signed in. Pictures use that ChatGPT plan, not money."}
     if "api key" in said:
-        return {"ok": False, "text": "Codex is signed in with a paid developer key instead of your ChatGPT account, so I won't use it (it would cost money). "
-                                      "Sign Codex in with your ChatGPT account instead (type: codex login)."}
-    return {"ok": False, "text": "Codex isn't signed in. Open a terminal, type: codex login, and sign in with your ChatGPT account."}
+        return {**out, "ok": False, "text": "Codex is signed in with a paid developer key instead of a ChatGPT account, so I won't use it (it would cost money). "
+                                            "Press “Sign in” and sign in with a ChatGPT account instead."}
+    return {**out, "ok": False, "text": f"{who['name']} isn't signed in. " + WHERE}
 
 
 def _times():

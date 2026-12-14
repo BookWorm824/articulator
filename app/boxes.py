@@ -37,6 +37,84 @@ def label(text, font, area, biggest):
 
 
 # ----------------------------------------------------------------------------
+# Dividers you place: shared by the Storage tray and the Box with a hinged lid (Build list 57)
+# ----------------------------------------------------------------------------
+EVENLY = "evenly"
+
+
+def divider_spots(text, count, span, thick, smallest=5.0):
+    """Where the dividers go across an inside span, as the distance of each divider's middle from the inside wall (mm).
+    `text` is "evenly" (or anything with no numbers in it): `count` compartments, all the same size. Otherwise it holds
+    the positions, like "40, 85": those are used (in order, kept inside the box, and at least `smallest` mm of room
+    between them). Returns (spots, warnings)."""
+    import re
+    said = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", str(text or ""))]
+    lo, hi = smallest + thick / 2, span - smallest - thick / 2
+    if hi < lo - 1e-9:
+        return [], ([f"There's no room for dividers: the inside is only {span:g} mm."] if said or int(count) > 1 else [])
+    warn = []
+    if not said:
+        n = max(1, int(count))
+        most = max(1, int((span + thick) // (smallest + thick)))
+        if n > most:
+            warn.append(f"{n} compartments won't fit in {span:g} mm (each at least {smallest:g} mm), so there are {most} that way.")
+            n = most
+        cell = (span - (n - 1) * thick) / n
+        return [round(i * (cell + thick) - thick / 2, 2) for i in range(1, n)], warn
+    out = []
+    for p in sorted(said):
+        p = min(max(p, lo), hi)
+        if out and p - out[-1] < smallest + thick - 0.15:      # (a little give, for positions written to 0.1 mm)
+            if not warn:
+                warn.append(f"Two dividers were closer than {smallest + thick:g} mm, so one was left out.")
+            continue
+        out.append(round(p, 2))
+    return out, warn
+
+
+def spots_text(spots):
+    """Divider positions written for the settings box: "40, 85" (to the nearest half millimetre)."""
+    return ", ".join(f"{round(p * 2) / 2:g}" for p in spots) if spots else EVENLY
+
+
+def divider_fields(cols_label="Compartments across", rows_label="Compartments front to back", cols=3, rows=2, most=12):
+    """The divider settings both tools share: how many compartments each way, and where the dividers go (typed, or set
+    by dragging them on the model in the page, which writes the positions here)."""
+    return [F("cols", cols_label, "number", cols, min=1, max=most, step=1),
+            F("dividers_x", "Where the dividers go, left to right (mm from the inside left, or evenly)", "text", EVENLY),
+            F("rows", rows_label, "number", rows, min=1, max=most, step=1),
+            F("dividers_y", "Where the dividers go, front to back (mm from the inside front, or evenly)", "text", EVENLY)]
+
+
+def cells_between(spots, span, thick):
+    """The compartments' (start, end) along a span, between the walls and the dividers."""
+    edges = [0.0] + [e for p in spots for e in (p - thick / 2, p + thick / 2)] + [span]
+    return [(edges[i], edges[i + 1]) for i in range(0, len(edges), 2)]
+
+
+def divider_handles(made, lines, output="3d"):
+    """A small hint for the page, so it can draw a handle on each divider that you drag along the model. `lines` are
+    in the template's own coordinates: [{"key": "dividers_x", "count_key": "cols", "axis": 0 (x) or 1 (y),
+    "zero": where 0 mm is (the inside wall), "span", "thick", "smallest", "spots", "across": (from, to) along the other
+    axis, "top": the dividers' top}]. "lo"/"hi" are the corners of everything shown, so the page can match the hint to
+    the model wherever the model was moved to on the bed."""
+    if output != "3d":
+        return
+    shown = [sol for _, sol, _ in (made.preview if made.preview is not None else made.solids) if not sol.is_empty()]
+    if not shown:
+        return
+    lo = np.min([sol.bounding_box()[:3] for sol in shown], axis=0)
+    hi = np.max([sol.bounding_box()[3:] for sol in shown], axis=0)
+    r = lambda v: round(float(v), 3)                    # noqa: E731
+    made.handles = {"what": "dividers", "say": "Drag the dividers on the model, or type where they go.",
+                    "lo": [r(v) for v in lo], "hi": [r(v) for v in hi],
+                    "lines": [{"key": ln["key"], "count_key": ln["count_key"], "axis": int(ln["axis"]), "zero": r(ln["zero"]),
+                               "span": r(ln["span"]), "thick": r(ln["thick"]), "smallest": r(ln["smallest"]),
+                               "spots": [r(p) for p in ln["spots"]], "across": [r(ln["across"][0]), r(ln["across"][1])],
+                               "top": r(ln["top"])} for ln in lines]}
+
+
+# ----------------------------------------------------------------------------
 # Finger-joint box (laser): panels that slot together at every edge
 # ----------------------------------------------------------------------------
 def odd_count(span, finger):
@@ -277,18 +355,20 @@ def tray(s, output):
         return finger_box(laser, "laser")
     wall, floor, div = s["wall"], s["floor"], s["divider"]
     outer = rounded_rect(W, D, s["corner"])
-    cell_w = (W - 2 * wall - (cols - 1) * div) / cols
-    cell_d = (D - 2 * wall - (rows - 1) * div) / rows
-    if cell_w < 5 or cell_d < 5:
-        made.warnings.append("The compartments would be smaller than 5 mm. Use fewer, or make the tray bigger.")
+    span_x, span_y = W - 2 * wall, D - 2 * wall
+    if min(span_x, span_y) < 5:
+        made.warnings.append("The compartments would be smaller than 5 mm. Make the tray bigger.")
         return made
+    xs, wx = divider_spots(s["dividers_x"], cols, span_x, div)
+    ys, wy = divider_spots(s["dividers_y"], rows, span_y, div)
+    made.warnings += wx + wy
+    cx, cy = cells_between(xs, span_x, div), cells_between(ys, span_y, div)
+    cell_w, cell_d = min(b - a for a, b in cx), min(b - a for a, b in cy)
     r = min(s["inner_r"], cell_w / 2 - 0.1, cell_d / 2 - 0.1)
     cells = []
-    for i in range(cols):
-        for j in range(rows):
-            x = -W / 2 + wall + i * (cell_w + div) + cell_w / 2
-            y = -D / 2 + wall + j * (cell_d + div) + cell_d / 2
-            cells.append(rounded_rect(cell_w, cell_d, r).translate((x, y)))
+    for a, b in cx:
+        for c, d in cy:
+            cells.append(rounded_rect(b - a, d - c, r).translate((-W / 2 + wall + (a + b) / 2, -D / 2 + wall + (c + d) / 2)))
     body = extrude(outer, H) - extrude(union(*cells), H, floor)
     low = H * s["div_h"] / 100
     if low < H - 0.01:                                        # lower dividers: cut the tops of the walls between cells down
@@ -304,8 +384,23 @@ def tray(s, output):
             # raised on the front face: drawn flat, then stood up on the front of the tray
             raised = extrude(words, 0.8).rotate((90, 0, 0)).translate((0, -D / 2, H / 2))
             made.add(s["text_slot"], raised, "name")
-    made.notes.append(f"{cols * rows} compartments, each {cell_w:.0f} x {cell_d:.0f} mm inside.")
+    made.notes.append(compartment_words(cx, cy))
+    top = min(low, H)
+    divider_handles(made, [
+        {"key": "dividers_x", "count_key": "cols", "axis": 0, "zero": -W / 2 + wall, "span": span_x, "thick": div, "smallest": 5.0,
+         "spots": xs, "across": (-D / 2 + wall, D / 2 - wall), "top": top},
+        {"key": "dividers_y", "count_key": "rows", "axis": 1, "zero": -D / 2 + wall, "span": span_y, "thick": div, "smallest": 5.0,
+         "spots": ys, "across": (-W / 2 + wall, W / 2 - wall), "top": top}])
     return made
+
+
+def compartment_words(cx, cy):
+    """"6 compartments, each 45 x 47 mm inside." (or from the smallest to the biggest, when they differ)."""
+    n = len(cx) * len(cy)
+    ws, ds = [b - a for a, b in cx], [b - a for a, b in cy]
+    if max(ws) - min(ws) < 0.5 and max(ds) - min(ds) < 0.5:
+        return f"{n} compartment{'s' if n != 1 else ''}, each {ws[0]:.0f} x {ds[0]:.0f} mm inside."
+    return f"{n} compartments, from {min(ws):.0f} x {min(ds):.0f} mm to {max(ws):.0f} x {max(ds):.0f} mm inside."
 
 
 # ----------------------------------------------------------------------------
@@ -637,7 +732,7 @@ TEMPLATES = {
         "title": "Storage tray", "group": GROUP, "outputs": ["3d", "laser"], "build": tray,
         "about": "A tray split into a grid of compartments: type the size and how many across and down. For drawers, desks, beads and screws.",
         "fields": [MM("width", "Width", 150, 30, 400), MM("depth", "Depth", 100, 30, 400), MM("height", "Height", 30, 8, 150),
-                   F("cols", "Compartments across", "number", 3, min=1, max=12, step=1), F("rows", "Compartments down", "number", 2, min=1, max=12, step=1),
+                   *[only(f, "3d") if f["key"].startswith("dividers_") else f for f in divider_fields("Compartments across", "Compartments down", 3, 2)],
                    only(MM("wall", "Outside wall", 2, 1.2, 6, step=0.1), "3d"), only(MM("divider", "Divider thickness", 1.6, 0.8, 5, step=0.1), "3d"),
                    only(MM("floor", "Floor thickness", 1.6, 0.8, 5, step=0.1), "3d"), only(MM("corner", "Outside corner rounding", 6, 0, 30), "3d"),
                    only(MM("inner_r", "Inside corner rounding (easy to scoop)", 4, 0, 20), "3d"),

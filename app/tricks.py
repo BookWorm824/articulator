@@ -207,6 +207,9 @@ CLICKER_SHAPES = {"round": "Round", "square": "Rounded square", "heart": "Heart"
 SWITCH = 14.0          # the standard plate hole for an MX-style switch
 PLATE = 1.5            # the switch's clips need a plate this thick
 KEY = 18.4             # keycap size
+PITCH = 19.05          # switches in a row sit this far apart, like a keyboard's keys
+CLICKER_KINDS = {"one": "One key with a letter or a little picture", "picture": "A picture that is the button",
+                 "name": "A key for each letter of a name (1 to 5)"}
 
 
 def clicker_outline(shape, size):
@@ -263,8 +266,120 @@ def keycap(s):
     return cap - inlay, inlay
 
 
-def clicker(s, output):
+def switch_body(shape, spots, T=12.0):
+    """A body `T` mm thick in `shape` with a switch hole (and the room under it) at each spot. Returns (body, too small)."""
+    hole = SWITCH + push_fit() * 0.5
+    cav = 15.6
+    body = extrude(shape, T)
+    for x, y in spots:
+        body = body - M.cube((hole, hole, PLATE + 1)).translate((x - hole / 2, y - hole / 2, T - PLATE))
+        body = body - M.cube((cav, cav, T - PLATE - 1.2)).translate((x - cav / 2, y - cav / 2, 1.2))
+    fits = all((CS.square((cav + 2.4, cav + 2.4), True).translate((x, y)) - shape).is_empty() for x, y in spots)
+    return makers.round_top(body, shape, T, 0.8), not fits
+
+
+def _switch_preview(spots, T):
+    out = M()
+    for x, y in spots:
+        out = out + M.cube((15.6, 15.6, 5.0), True).translate((x, y, T + 2.5)) + M.cube((11.0, 11.0, 2.0), True).translate((x, y, T + 6.0))
+    return out
+
+
+SWITCH_NOTE = ("Push each switch into its square hole from the top until its clips snap under the edge, then press the "
+               "keycap onto its stem.")
+
+
+def picture_clicker(s, made, folder):
+    """The whole picture is the button: a cap in the picture's shape and colours sits on one switch over a base the same
+    shape. The cap prints face down (the colours on the bed, so the face is smooth)."""
+    from . import cutters, puzzle
+    from .pictures import worked_out
+    a = worked_out(s, folder, made, s["pic_size"], s["colours"])
+    outline, regions = a["outline"], a["regions"]
+    if outline.is_empty():
+        made.warnings.append("I couldn't find the picture's outline.")
+        return made
+    outline = CS.compose([CS([max(outline.to_polygons(), key=lambda q: abs(CS([q]).area()))])])
+    spot, room = cutters.deepest(outline)
+    outline = outline.translate((-spot[0], -spot[1]))
+    regions = [r.translate((-spot[0], -spot[1])) for r in regions]
+    if room < KEY / 2 * 1.42 + 1.0:
+        made.warnings.append("The picture is too small (or too thin in the middle) to cover the switch: make it bigger.")
+    n = len(regions)
+    made.palette = list(a["palette"][:6]) + ["#FFF4DC", "#3A2E26"][: 8 - min(6, n)]
+    cap_slot, body_slot = min(n + 1, 8), min(n + 2, 8)
+    base = outline.offset(1.2, ROUND, circular_segments=48)
+    base = makers.with_loop(base, s["loop"], s["hole_mm"]) if s["loop"] != "none" else base
+    T = 12.0
+    body, too_small = switch_body(base, [(0.0, 0.0)], T)
+    if too_small:
+        made.warnings.append("The picture is too small to hold the switch. Make it bigger.")
+    made.add(body_slot, body, "base")
+    # the cap: the picture's plate on top of an ordinary keycap's stem and skirt, face down
+    plain, _ = keycap({**s, "key_pic": "none", "key_text": ""})
+    face = outline.mirror((1, 0))
+    plate = makers.soft_extrude(face, 2.4, 0.0, 0.6)
+    cap = plate + plain
+    inlays = []
+    taken = CS()
+    for c, reg in enumerate(regions[:6]):
+        patch = puzzle._clean(reg.mirror((1, 0)) ^ face.offset(-0.6, ROUND)) - taken      # (each colour only where no other one is)
+        if not patch.is_empty():
+            inlays.append((c + 1, extrude(patch, 0.6)))
+            taken = taken + patch
+    if inlays:
+        cap = cap - manifold3d.Manifold.batch_boolean([i for _, i in inlays], manifold3d.OpType.Add)
+    bb = body.bounding_box()
+    cb = cap.bounding_box()
+    at = (bb[3] - cb[0] + 8.0, 0.0, 0.0)
+    made.add(cap_slot, cap.translate(at), "picture cap")
+    for slot, inlay in inlays:
+        made.add(slot, inlay.translate(at), f"cap colour {slot}")
+    on = lambda sol: sol.rotate((0, 180, 0)).translate((0, 0, T + 8.6))                 # noqa: E731
+    made.preview = [(body_slot, body, "base"), (8, _switch_preview([(0.0, 0.0)], T), "keyboard switch (bought)"),
+                    (cap_slot, on(cap), "picture cap")] + [(slot, on(inlay), f"cap colour {slot}") for slot, inlay in inlays]
+    made.notes.append("The whole picture is the button: it sits on one keyboard switch of the common \"MX\" kind (sold in packs; "
+                      "clicky blue ones click loudest). " + SWITCH_NOTE)
+    made.notes.append(f"The picture is {s['pic_size']:g} mm: up to about 50 mm it presses down evenly; bigger ones tip if you press "
+                      "an edge. The base prints flat, the cap prints face down with the picture's colours on the bed.")
+    return made
+
+
+def name_clicker(s, made):
+    """A key for each letter of a name, in a row on one bar."""
+    letters = [ch for ch in str(s["name"]).strip() if not ch.isspace()][:5] or ["A"]
+    n = len(letters)
+    spots = [((k - (n - 1) / 2) * PITCH, 0.0) for k in range(n)]
+    bar = makers.rounded_rect(n * PITCH + 7.0, PITCH + 7.0, 6.0)
+    bar = makers.with_loop(bar, s["loop"], s["hole_mm"]) if s["loop"] != "none" else bar
+    T = 12.0
+    body, too_small = switch_body(bar, spots, T)
+    made.add(s["slot"], body, "clicker")
+    bb = body.bounding_box()
+    preview = [(s["slot"], body, "clicker"), (8, _switch_preview(spots, T), "keyboard switches (bought)")]
+    for k, ch in enumerate(letters):
+        cap, inlay = keycap({**s, "key_pic": "none", "key_text": ch})
+        at = (spots[k][0], bb[1] - KEY / 2 - 8.0, 0.0)
+        made.add(s["key_slot"], cap.translate(at), f"keycap {k + 1} ({ch})")
+        made.add(s["pic_slot"], inlay.translate(at), f"letter {k + 1}")
+        on = lambda sol, x=spots[k][0]: sol.rotate((0, 180, 0)).translate((x, 0, T + 8.6))     # noqa: E731
+        preview += [(s["key_slot"], on(cap), f"keycap {k + 1}"), (s["pic_slot"], on(inlay), f"letter {k + 1}")]
+    made.preview = preview
+    if len(str(s["name"]).replace(" ", "")) > 5:
+        made.notes.append("Only the first 5 letters fit: a longer name makes the keychain too long to carry.")
+    made.notes.append(f"{n} key{'s' if n != 1 else ''}, one for each letter: you'll need {n} keyboard switch{'es' if n != 1 else ''} "
+                      "of the common \"MX\" kind (sold in packs). " + SWITCH_NOTE)
+    made.notes.append("The bar prints flat, the keycaps print face down with their letters on the bed.")
+    return made
+
+
+def clicker(s, output, folder=None, bed=None):
     made = Made()
+    kind = s.get("kind", "one")
+    if kind == "picture":
+        return picture_clicker(s, made, folder)
+    if kind == "name":
+        return name_clicker(s, made)
     body, T, too_small, _ = clicker_body(s)
     if too_small:
         made.warnings.append("The shape is too small to hold the switch. Make it bigger.")
@@ -411,12 +526,18 @@ TEMPLATES = {
                    FONT("Fredoka Bold"),
                    SLOT("slot", "Base and inside colour", 1), SLOT("ring_slot", "Ring colour", 3), SLOT("letter_slot", "Symbol colour", 2)]},
     "clicker": {
-        "title": "Clicker keychain", "group": GAMES, "outputs": ["3d"], "build": clicker,
-        "about": "A clicky keychain fidget: holds a keyboard switch, with a keycap showing a letter, word or little picture.",
-        "fields": [CHOICE("shape", "Shape", "round", CLICKER_SHAPES), MM("size", "Size", 34, 26, 70),
-                   CHOICE("key_shape", "Keycap", "square", {"square": "Square", "round": "Round"}),
-                   CHOICE("key_pic", "On the keycap", "none", {"none": "Letters (type below)", **{k: v for k, v in makers.PICTURES.items() if k != "none"}}),
-                   when(F("key_text", "Letter or word", "text", "A"), key_pic=["none"]), when(FONT("Fredoka Bold"), key_pic=["none"]),
+        "title": "Clicker keychain", "group": GAMES, "outputs": ["3d"], "build": clicker, "needs_folder": True,
+        "about": "A clicky keychain fidget with keyboard switches: one key with a letter or little picture, a picture that is the "
+                 "button, or a key for each letter of a name.",
+        "fields": [CHOICE("kind", "Make", "one", CLICKER_KINDS),
+                   when(F("picture", "Picture (the button)", "picture", "sample:bear_colour"), kind=["picture"]),
+                   when(MM("pic_size", "Picture size", 42, 30, 60), kind=["picture"]),
+                   when(F("colours", "Colours in the picture", "number", 4, min=2, max=6, step=1), kind=["picture"]),
+                   when(F("name", "Name (up to 5 letters)", "text", "MIA"), kind=["name"]),
+                   when(CHOICE("shape", "Shape", "round", CLICKER_SHAPES), kind=["one"]), when(MM("size", "Size", 34, 26, 70), kind=["one"]),
+                   when(CHOICE("key_shape", "Keycap", "square", {"square": "Square", "round": "Round"}), kind=["one", "name"]),
+                   when(CHOICE("key_pic", "On the keycap", "none", {"none": "Letters (type below)", **{k: v for k, v in makers.PICTURES.items() if k != "none"}}), kind=["one"]),
+                   when(F("key_text", "Letter or word", "text", "A"), kind=["one"], key_pic=["none"]), when(FONT("Fredoka Bold"), kind=["one", "name"]),
                    CHOICE("loop", "Keyring loop", "top", {"top": "On top", "left": "Left", "right": "Right", "none": "None"}),
                    MM("hole_mm", "Loop hole", 5, 3, 10),
                    SLOT("slot", "Body colour", 1), SLOT("key_slot", "Keycap colour", 3), SLOT("pic_slot", "Picture colour", 2)]},

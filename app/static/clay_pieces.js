@@ -45,22 +45,37 @@ export function egg(w, h) {
   });
 }
 
-export function block(w, d, h) {
+const roundP = round => 12 - 9.6 * Math.min(1, Math.max(0, round ?? 0.42));   // roundness 0 (crisp) to 1 (very round)
+
+export function block(w, d, h, round) {
   // a soft-cornered block (a rounded box)
-  const p = 8, a = w / 2, b = d / 2, c = h / 2;
+  const p = roundP(round), a = w / 2, b = d / 2, c = h / 2;
   return fromDirs(subFor(Math.max(w, d, h)), ([x, y, z]) => {
     const r = 1 / Math.pow(Math.abs(x / a) ** p + Math.abs(y / b) ** p + Math.abs(z / c) ** p, 1 / p);
     return [x * r, y * r, z * r];
   });
 }
 
-export function cylinder(w, h) {
+export function cylinder(w, h, round) {
   // a soft-edged cylinder, standing up
-  const p = 8, a = w / 2, c = h / 2;
+  const p = roundP(round), a = w / 2, c = h / 2;
   return fromDirs(subFor(Math.max(w, h)), ([x, y, z]) => {
     const rho = Math.hypot(x, y) / a;
     const r = 1 / Math.pow(rho ** p + Math.abs(z / c) ** p, 1 / p);
     return [x * r, y * r, z * r];
+  });
+}
+
+export function capsule(w, h) {
+  // a pill: a tube with round ends, standing up (an arm, a leg, a bean body)
+  const a = w / 2, c = Math.max(h / 2, a), half = c - a;
+  return fromDirs(subFor(Math.max(w, h)), ([x, y, z]) => {
+    let lo = 0, hi = c * 2;                                           // how far out along this direction the skin is
+    for (let k = 0; k < 40; k++) {
+      const t = (lo + hi) / 2, zz = z * t, cz = Math.max(-half, Math.min(half, zz));
+      if (Math.hypot(x * t, y * t, zz - cz) < a) lo = t; else hi = t;
+    }
+    return [x * lo, y * lo, z * lo];
   });
 }
 
@@ -95,9 +110,10 @@ export function ring(w, thick) {
   return outward({ pos, idx: Uint32Array.from(idx) });
 }
 
-function catmull(points, step) {
-  // a smooth line through the points, with a point about every `step` mm
-  if (points.length < 2) return points.slice();
+function catmull(points, step, along = null) {
+  // a smooth line through the points, with a point about every `step` mm; `along` (if given) gets each new point's
+  // place between the points it was drawn through (2.5 = halfway from the third to the fourth)
+  if (points.length < 2) { if (along) along.push(...points.map((_, i) => i)); return points.slice(); }
   const P = [points[0], ...points, points[points.length - 1]], out = [];
   for (let k = 1; k < P.length - 2; k++) {
     const [p0, p1, p2, p3] = [P[k - 1], P[k], P[k + 1], P[k + 2]];
@@ -105,16 +121,28 @@ function catmull(points, step) {
     for (let s = 0; s < n; s++) {
       const t = s / n, t2 = t * t, t3 = t2 * t;
       out.push([0, 1, 2].map(i => 0.5 * (2 * p1[i] + (-p0[i] + p2[i]) * t + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * t2 + (-p0[i] + 3 * p1[i] - 3 * p2[i] + p3[i]) * t3)));
+      if (along) along.push(k - 1 + t);
     }
   }
   out.push(points[points.length - 1]);
+  if (along) along.push(points.length - 1);
   return out;
 }
 
-export function tube(points, radius, taper = false) {
-  // a round tube along a line (an arm, a leg, a tail), with rounded ends; taper = thinner towards the end
-  const path = catmull(points, Math.max(0.3, radius * 0.5));
+export function tubeRadii(n, radius, taper = false) {
+  // the starting thickness at each drawn point: even, or thinner towards the end (a tail)
+  return Array.from({ length: n }, (_, i) => radius * (taper && n > 1 ? 1 - 0.6 * i / (n - 1) : 1));
+}
+
+export function tube(points, radius, taper = false, opt = {}) {
+  // a round tube along a line (an arm, a leg, a tail). opt.radii: the thickness (half of it) at each point drawn, so it
+  // can be re-shaped after drawing; opt.ends: 'round' (default), 'flat', or one of each ('round-flat', 'flat-round')
+  const radii = opt.radii && opt.radii.length === points.length ? opt.radii : tubeRadii(points.length, radius, taper);
+  const thin = Math.min(...radii), along = [];
+  const path = catmull(points, Math.max(0.3, thin * 0.5), along);
   if (path.length < 2) return null;
+  const rAt = u => { const i = Math.min(radii.length - 2, Math.floor(u)), f = u - i; return radii.length < 2 ? radii[0] : radii[i] + (radii[i + 1] - radii[i]) * f; };
+  radius = Math.max(...radii);
   const seg = Math.max(12, Math.min(32, Math.round(radius * 4))), n = path.length;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const nrm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
@@ -128,15 +156,16 @@ export function tube(points, radius, taper = false) {
     if (i) { u = sub(u, tan[i].map(x => x * dot(u, tan[i]))); u = nrm(u); }
     frames.push([u, cross(tan[i], u)]);
   }
-  const rad = i => radius * (taper ? 1 - 0.6 * i / (n - 1) : 1);
+  const rad = i => rAt(along[i]);
+  const ends = (opt.ends || 'round').split('-'), roundStart = ends[0] !== 'flat', roundEnd = (ends[1] || ends[0]) !== 'flat';
   const rings = [];                                       // [centre, u, w, r]
   const capRings = 4;
-  for (let k = capRings; k >= 1; k--) {                   // the rounded start
+  for (let k = roundStart ? capRings : 0; k >= 1; k--) {  // the rounded start
     const a = (k / (capRings + 1)) * Math.PI / 2, r = rad(0);
     rings.push([path[0].map((x, j) => x - tan[0][j] * r * Math.sin(a)), frames[0][0], frames[0][1], r * Math.cos(a)]);
   }
   for (let i = 0; i < n; i++) rings.push([path[i], frames[i][0], frames[i][1], rad(i)]);
-  for (let k = 1; k <= capRings; k++) {                   // the rounded end
+  for (let k = 1; k <= (roundEnd ? capRings : 0); k++) {  // the rounded end
     const a = (k / (capRings + 1)) * Math.PI / 2, r = rad(n - 1);
     rings.push([path[n - 1].map((x, j) => x + tan[n - 1][j] * r * Math.sin(a)), frames[n - 1][0], frames[n - 1][1], r * Math.cos(a)]);
   }
@@ -146,8 +175,8 @@ export function tube(points, radius, taper = false) {
     pos.push(...[0, 1, 2].map(j => c[j] + (a[j] * Math.cos(t) + b[j] * Math.sin(t)) * r));
   }
   const R = rings.length;
-  const start = pos.length / 3; pos.push(...path[0].map((x, j) => x - tan[0][j] * rad(0)));
-  const end = pos.length / 3; pos.push(...path[n - 1].map((x, j) => x + tan[n - 1][j] * rad(n - 1)));
+  const start = pos.length / 3; pos.push(...path[0].map((x, j) => x - tan[0][j] * (roundStart ? rad(0) : 0)));
+  const end = pos.length / 3; pos.push(...path[n - 1].map((x, j) => x + tan[n - 1][j] * (roundEnd ? rad(n - 1) : 0)));
   for (let k = 0; k < R - 1; k++) for (let s = 0; s < seg; s++) {
     const a = k * seg + s, b = k * seg + (s + 1) % seg, c = (k + 1) * seg + (s + 1) % seg, d = (k + 1) * seg + s;
     idx.push(a, b, c, a, c, d);
@@ -156,6 +185,61 @@ export function tube(points, radius, taper = false) {
     idx.push(start, (s + 1) % seg, s);
     idx.push(end, (R - 1) * seg + s, (R - 1) * seg + (s + 1) % seg);
   }
+  return outward({ pos: Float32Array.from(pos), idx: Uint32Array.from(idx) });
+}
+
+export function smoothLine(pts, step) {
+  // a drawn line made even: a point about every `step` (in the drawing's own units), lightly smoothed, ends kept
+  if (pts.length < 2) return pts.slice();
+  const out = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], L = Math.hypot(bx - ax, by - ay);
+    let t = step - carry;
+    while (t <= L) { out.push([ax + (bx - ax) * t / L, ay + (by - ay) * t / L]); t += step; }
+    carry = L - (t - step);
+  }
+  const last = pts[pts.length - 1], tail = out[out.length - 1];
+  if (Math.hypot(last[0] - tail[0], last[1] - tail[1]) > step * 0.3) out.push(last); else out[out.length - 1] = last;
+  for (let r = 0; r < 2; r++) for (let i = 1; i < out.length - 1; i++) out[i] = [0.25 * out[i - 1][0] + 0.5 * out[i][0] + 0.25 * out[i + 1][0], 0.25 * out[i - 1][1] + 0.5 * out[i][1] + 0.25 * out[i + 1][1]];
+  return out;
+}
+
+export function lathe(profile, height) {
+  // a shape spun round its upright middle, like a pot on a wheel: profile is [[r, z], ...] (r out from the middle,
+  // z up, any units) from one end to the other; it is sized to `height` mm tall, closed at the middle at both ends,
+  // and put round its own middle. null if the drawing is too small.
+  const pts = profile.map(([r, z]) => [Math.max(0, r), z]);
+  if (pts.length < 2) return null;
+  const zs = pts.map(p => p[1]), lo = Math.min(...zs), hi = Math.max(...zs);
+  if (hi - lo < 1e-6 || Math.max(...pts.map(p => p[0])) < 1e-6) return null;
+  const k = height / (hi - lo);
+  let line = smoothLine(pts.map(([r, z]) => [r * k, (z - lo) * k - height / 2]), Math.max(0.4, height / 60));
+  const wide = Math.max(...line.map(p => p[0]));
+  const seg = Math.max(24, Math.min(96, Math.round(wide * 2 * Math.PI / Math.max(0.4, height / 60))));
+  const tiny = wide * 0.02;
+  // close both ends on the middle line (a flat lid where the drawing stopped away from it)
+  if (line[0][0] > tiny) line.unshift([0, line[0][1]]);
+  if (line[line.length - 1][0] > tiny) line.push([0, line[line.length - 1][1]]);
+  line = line.filter((p, i) => i === 0 || i === line.length - 1 || p[0] > tiny);
+  const pos = [], idx = [], ring = [];
+  line.forEach(([r, z], i) => {
+    if ((i === 0 || i === line.length - 1)) { ring.push({ pole: pos.length / 3 }); pos.push(0, 0, z); return; }
+    const at = pos.length / 3;
+    for (let s = 0; s < seg; s++) { const a = 2 * Math.PI * s / seg; pos.push(r * Math.cos(a), r * Math.sin(a), z); }
+    ring.push({ at });
+  });
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const A = ring[i], B = ring[i + 1];
+    for (let s = 0; s < seg; s++) {
+      const s2 = (s + 1) % seg;
+      if (A.pole !== undefined && B.pole !== undefined) continue;
+      if (A.pole !== undefined) idx.push(A.pole, B.at + s2, B.at + s);
+      else if (B.pole !== undefined) idx.push(A.at + s, A.at + s2, B.pole);
+      else idx.push(A.at + s, A.at + s2, B.at + s2, A.at + s, B.at + s2, B.at + s);
+    }
+  }
+  if (!idx.length) return null;
   return outward({ pos: Float32Array.from(pos), idx: Uint32Array.from(idx) });
 }
 
@@ -199,6 +283,6 @@ export function placed(m, matrix) {
 }
 
 export const MAKERS = {
-  ball: s => ball(s[0]), egg: s => egg(s[0], s[2]), block: s => block(s[0], s[1], s[2]),
-  cylinder: s => cylinder(s[0], s[2]), cone: s => cone(s[0], s[2]), ring: s => ring(s[0], s[2]),
+  ball: s => ball(s[0]), egg: s => egg(s[0], s[2]), block: (s, o = {}) => block(s[0], s[1], s[2], o.round),
+  cylinder: (s, o = {}) => cylinder(s[0], s[2], o.round), capsule: s => capsule(s[0], s[2]), cone: s => cone(s[0], s[2]), ring: s => ring(s[0], s[2]),
 };

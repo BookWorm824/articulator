@@ -24,7 +24,7 @@ from pathlib import Path
 import manifold3d
 import numpy as np
 
-from . import makers, text2d
+from . import chatgpt, makers, repair, text2d
 from .makers import CHECK, CHOICE, FONT, SLOT, F, Made, when
 
 M = manifold3d.Manifold
@@ -1176,8 +1176,21 @@ def gameset(s, output, folder=None, bed=None):
         for kind in (kit.piece_a, kit.piece_b):                  # tall shapes (a tree) get smaller so they fit the pocket rows
             w_, h_ = makers.size_of(icon(kind, size))
             size = min(size, size * (si / 3 - 4.5) / max(w_, 1e-6), size * (si / 4 - 3.0) / max(h_, 1e-6))
-        pa, csa = piece(kit, kit.piece_a, size, pt)
-        pb, csb = piece(kit, kit.piece_b, size, pt)
+        from_models = s.get("pieces_from") == "models"
+        if from_models:                                          # the pieces are your own models from pictures
+            from . import finishing
+            try:
+                pa = finishing.model_piece(s["model_a"], folder, size, 1.4 * size)
+                pb = finishing.model_piece(s["model_b"], folder, size, 1.4 * size)
+            except (ValueError, repair.RepairFailed) as e:
+                made.warnings.append(str(e))
+                return made
+            csa, csb = pa.project(), pb.project()
+            pt = max(pa.bounding_box()[5], pb.bounding_box()[5], pt)
+            kit.piece_a, kit.piece_b = "first piece", "second piece"
+        else:
+            pa, csa = piece(kit, kit.piece_a, size, pt)
+            pb, csb = piece(kit, kit.piece_b, size, pt)
         depth = pt - 1.6
         ih = depth + 1.6 + CLEAR
         plan = kit.look.get("box_plan", "rounded") if kit.s.get("box_plan", "style") == "style" else kit.s["box_plan"]
@@ -1217,7 +1230,9 @@ def gameset(s, output, folder=None, bed=None):
         box["game_on"] = [(sl["tile"] if w == "a" else sl["pip"], (pa if w == "a" else pb).translate((cx * cell, cy * cell, 0)))
                           for (cx, cy), w in game_on]
         made.notes.append(f"Noughts and crosses: the lid's top is the board. Five {kit.piece_a}s and five {kit.piece_b}s, "
-                          f"{size:.0f} mm across, store in their own pockets in the box ({loose:g} mm of room all round).")
+                          f"{size:.0f} mm across, store in their own pockets in the box ({loose:g} mm of room all round)."
+                          + (" The pieces are your own models, each cut flat underneath, and the pockets are their own shapes."
+                             if from_models else ""))
     else:
         n_pairs = int(s["pairs"])
         pics = []
@@ -1353,6 +1368,7 @@ def _pool_options(first="As the look has it"):
 TEMPLATES = {
     "game_set": {
         "title": "Games in a gift box", "group": GROUP, "outputs": ["3d"], "build": gameset, "needs_folder": True,
+        "picture_style": chatgpt.STYLES["game_piece"],
         "about": "A classic game in a themed costume, with a box that fits it exactly and a label in the lid: dominoes with "
                  "chocolate-chip or paw-print pips, noughts and crosses where the lid is the board, or memory pairs.",
         "fields": [
@@ -1377,6 +1393,13 @@ TEMPLATES = {
             when(CHOICE("divider", "Line across the middle", "style", {"style": "As the look has it", "groove": "A groove",
                                                                        "dotted": "Dots", "wavy": "Wavy line", "vine": "Little vine"}),
                  game=["dominoes"]),
+            when(CHOICE("pieces_from", "Pieces made from", "shapes", {"shapes": "Articulator's own shapes",
+                                                                     "models": "Your models (ChatGPT draws them, Tripo or Meshy makes them)"}),
+                 game=["noughts"]),
+            when(F("picture", "A picture of a piece (ChatGPT draws it; Tripo or Meshy makes the model)", "picture", "sample:bear",
+                   subject="a chunky little elephant"), game=["noughts"], pieces_from=["models"]),
+            when(F("model_a", "One side's piece (your model)", "model", "sample:pup"), game=["noughts"], pieces_from=["models"]),
+            when(F("model_b", "The other side's piece (your model)", "model", "sample:piggy"), game=["noughts"], pieces_from=["models"]),
             when(CHOICE("piece_a", "Pieces: one side", "style", _pool_options()), game=["noughts"]),
             when(CHOICE("piece_b", "Pieces: the other side", "style", _pool_options()), game=["noughts"]),
             CHOICE("box_plan", "Box shape", "style", {"style": "As the look has it", "rounded": "Rounded", "tin": "Biscuit tin (clipped corners)",

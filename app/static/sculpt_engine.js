@@ -77,6 +77,24 @@ export const STAMPS = {
   },
 };
 
+export function noise3(x, y, z) {
+  // smooth value noise, about -1 to 1, changing over about one unit (for textures all over)
+  const h = (i, j, k) => { let n = (i * 374761393 + j * 668265263 + k * 1274126177) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295 * 2 - 1; };
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = x - xi, fy = y - yi, fz = z - zi;
+  const s = t => t * t * (3 - 2 * t), u = s(fx), v = s(fy), w = s(fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(h(xi, yi, zi), h(xi + 1, yi, zi), u), L(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v),
+           L(L(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), L(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v), w);
+}
+
+export const TEXTURES = {
+  // each gives about -1 to 1 at a point, with `size` mm between bumps
+  bumpy: (x, y, z, size) => noise3(x / size, y / size, z / size),
+  stone: (x, y, z, size) => { let s = 0, a = 1, f = 1 / size; for (let o = 0; o < 4; o++) { s += a * noise3(x * f + o * 17, y * f, z * f); a *= 0.5; f *= 2.1; } return s / 1.6; },
+  hammered: (x, y, z, size) => -Math.abs(noise3(x / size, y / size, z / size)) * 2 + 0.6,
+  grain: (x, y, z, size) => noise3(x / size, y / (size * 6), z / (size * 6)),
+};
+
 export class ClayMesh {
   constructor(pos, idx, nrm = null, nV = null, nF = null) {
     this.pos = pos; this.idx = idx;
@@ -524,7 +542,11 @@ export class ClayMesh {
     }
     const ws = ids.map((i, k) => fall(ts[k]) * (1 - mk[i]));
     for (const i of ids) this.touchV(i);
-    const pos = this.pos, nrm = this.nrm, { n, c } = this.frame(ids, ws), sign = o.invert ? -1 : 1;
+    let { n, c } = this.frame(ids, ws);
+    // "keep the same flat": flatten, fill and shave can be given one plane ({n, c}) to use for every stroke
+    if (o.plane && (tool === 'flatten' || tool === 'fill' || tool === 'shave')) ({ n, c } = o.plane);
+    this.lastFrame = { n: [n[0], n[1], n[2]], c: [c[0], c[1], c[2]] };
+    const pos = this.pos, nrm = this.nrm, sign = o.invert ? -1 : 1;
     const move = (i, x, y, z) => { pos[i * 3] += x; pos[i * 3 + 1] += y; pos[i * 3 + 2] += z; };
     const planeD = i => (pos[i * 3] - c[0]) * n[0] + (pos[i * 3 + 1] - c[1]) * n[1] + (pos[i * 3 + 2] - c[2]) * n[2];
 
@@ -735,6 +757,81 @@ export class ClayMesh {
     return this.maskAll(i => next[i]);
   }
 
+  joinedTo(v) {
+    // every point joined to v through the skin (a whole ear, eye or lump that is a separate part)
+    const seen = new Uint8Array(this.nV), out = [v], idx = this.idx;
+    seen[v] = 1;
+    for (let k = 0; k < out.length; k++) for (const f of this.vf[out[k]]) for (let j = 0; j < 3; j++) {
+      const u = idx[f * 3 + j]; if (!seen[u]) { seen[u] = 1; out.push(u); }
+    }
+    return out;
+  }
+
+  smoothFree(amount = 0.5, rounds = 3, puff = 0) {
+    // the whole model at once, skipping protected clay: smooth (amount) and puff up or shrink (puff, mm per round)
+    const pos = this.pos, nrm = this.nrm, live = [];
+    for (let i = 0; i < this.nV; i++) if (this.vf[i].length && this.mask[i] < 0.99) { live.push(i); this.touchV(i); }
+    for (let r = 0; r < rounds; r++) {
+      const next = new Float32Array(live.length * 3);
+      live.forEach((i, k) => {
+        let ax = 0, ay = 0, az = 0, c = 0;
+        for (const j of this.neighbours(i)) { ax += pos[j * 3]; ay += pos[j * 3 + 1]; az += pos[j * 3 + 2]; c++; }
+        const w = (1 - this.mask[i]), t = c ? amount * w : 0, p = puff * w;
+        next[k * 3] = pos[i * 3] + (c ? ax / c - pos[i * 3] : 0) * t + nrm[i * 3] * p;
+        next[k * 3 + 1] = pos[i * 3 + 1] + (c ? ay / c - pos[i * 3 + 1] : 0) * t + nrm[i * 3 + 1] * p;
+        next[k * 3 + 2] = pos[i * 3 + 2] + (c ? az / c - pos[i * 3 + 2] : 0) * t + nrm[i * 3 + 2] * p;
+      });
+      live.forEach((i, k) => { pos[i * 3] = next[k * 3]; pos[i * 3 + 1] = next[k * 3 + 1]; pos[i * 3 + 2] = next[k * 3 + 2]; });
+      this.allNormals();
+    }
+    return live.length;
+  }
+
+  poseStart() {
+    // the free (unprotected) clay and where it starts, ready to be turned round a joint
+    const ids = [], from = [];
+    for (let i = 0; i < this.nV; i++) {
+      if (!this.vf[i].length || this.mask[i] > 0.999) continue;
+      this.touchV(i); ids.push(i); from.push(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]);
+    }
+    return { ids, from: Float32Array.from(from) };
+  }
+
+  poseTurn(set, pivot, axis, angle) {
+    // turn the free clay round the pivot about the axis (a unit vector) by angle (radians); half-protected clay turns
+    // part of the way, so a soft mask edge bends smoothly like an elbow
+    const pos = this.pos, { ids, from } = set, [ax, ay, az] = [axis.x, axis.y, axis.z];
+    ids.forEach((i, k) => {
+      const a = angle * (1 - this.mask[i]), c = Math.cos(a), s = Math.sin(a);
+      const x = from[k * 3] - pivot.x, y = from[k * 3 + 1] - pivot.y, z = from[k * 3 + 2] - pivot.z;
+      const d = ax * x + ay * y + az * z, cx = ay * z - az * y, cy = az * x - ax * z, cz = ax * y - ay * x;
+      pos[i * 3] = pivot.x + x * c + cx * s + ax * d * (1 - c);
+      pos[i * 3 + 1] = pivot.y + y * c + cy * s + ay * d * (1 - c);
+      pos[i * 3 + 2] = pivot.z + z * c + cz * s + az * d * (1 - c);
+    });
+    this.normalsAround(ids);
+  }
+
+  matchSides(keepRight = true, mid = 0) {
+    // make both sides match: every point on the other side moves to the mirror image of the nearest point on the side
+    // kept (the triangles stay as they are, so it works on any clay); protected points stay put
+    const pos = this.pos, sgn = keepRight ? 1 : -1, moves = [];
+    let hint = -1;
+    for (let i = 0; i < this.nV; i++) {
+      if (!this.vf[i].length || (pos[i * 3] - mid) * sgn >= 0 || this.mask[i] > 0.99) continue;
+      const q = { x: 2 * mid - pos[i * 3], y: pos[i * 3 + 1], z: pos[i * 3 + 2] };
+      let s = this.nearest(q, hint);
+      if (s.d2 > 1) s = this.nearest(q, -1);                // the walk got stuck: look everywhere
+      if (s.id < 0) continue;
+      hint = s.id;
+      const j = s.id, w = 1 - this.mask[i];
+      moves.push([i, pos[i * 3] + (2 * mid - pos[j * 3] - pos[i * 3]) * w, pos[i * 3 + 1] + (pos[j * 3 + 1] - pos[i * 3 + 1]) * w, pos[i * 3 + 2] + (pos[j * 3 + 2] - pos[i * 3 + 2]) * w]);
+    }
+    for (const [i, x, y, z] of moves) { this.touchV(i); pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; }
+    this.allNormals();
+    return moves.length;
+  }
+
   protectedCount() {
     let n = 0;
     for (let i = 0; i < this.nV; i++) if (this.vf[i].length && this.mask[i] > 0.5) n++;
@@ -807,8 +904,319 @@ export class ClayMesh {
     return { pos: out, idx: Uint32Array.from(tris) };
   }
 
+  // ------------------------------------------------------------------ cutting it into parts (Nomad batch 3)
+  parts() {
+    // the separate lumps of clay, biggest first: each a list of triangles joined to each other through their points
+    const seen = new Uint8Array(this.nF), out = [], idx = this.idx;
+    for (let f0 = 0; f0 < this.nF; f0++) {
+      if (seen[f0]) continue;
+      const list = [f0]; seen[f0] = 1;
+      for (let k = 0; k < list.length; k++) {
+        const f = list[k];
+        for (let j = 0; j < 3; j++) for (const g of this.vf[idx[f * 3 + j]]) if (!seen[g]) { seen[g] = 1; list.push(g); }
+      }
+      out.push(list);
+    }
+    return out.sort((a, b) => b.length - a.length);
+  }
+
+  skinOf(faces) {
+    // { pos, idx } of just these triangles, ready to be a piece of its own
+    const map = new Map(), pos = [], out = [], idx = this.idx, p = this.pos;
+    for (const f of faces) for (let j = 0; j < 3; j++) {
+      const v = idx[f * 3 + j];
+      if (!map.has(v)) { map.set(v, pos.length / 3); pos.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); }
+      out.push(map.get(v));
+    }
+    return { pos: Float32Array.from(pos), idx: Uint32Array.from(out) };
+  }
+
+  replaceWith(skin) {
+    // swap the whole skin for another, as part of the stroke (so Undo brings the old one back)
+    while (this.nF) this.removeFace(this.nF - 1);
+    const base = this.nV, n = skin.pos.length / 3, m = skin.idx.length / 3;
+    this.ensureCapacity(base + n, m);
+    for (let i = 0; i < n; i++) { const v = this.addVertex(skin.pos[i * 3], skin.pos[i * 3 + 1], skin.pos[i * 3 + 2], 0, 0, 1); this.mask[v] = 0; }
+    for (let f = 0; f < m; f++) this.addFace(base + skin.idx[f * 3], base + skin.idx[f * 3 + 1], base + skin.idx[f * 3 + 2]);
+    this.changedTopology = true;
+    this.allNormals();
+    return this;
+  }
+
+  cutApart() {
+    // cut the clay in two along the protection's halfway line: { part (the protected side), rest, lids }, each side a
+    // closed solid with the same lid over the cut, so the two fit back together exactly. A lid is { c: its middle,
+    // n: the way it faces out of the part, r: how far its edge is from the middle at the nearest }. null if there is
+    // nothing protected, or everything is.
+    const idx = this.idx, pos = this.pos;
+    let mk = this.mask;
+    for (let round = 0; round < 2; round++) {               // a softened copy, so the cut follows a smooth line
+      const s = new Float32Array(this.nV);
+      for (let i = 0; i < this.nV; i++) {
+        if (!this.vf[i].length) continue;
+        const nb = this.neighbours(i);
+        let sum = mk[i];
+        for (const j of nb) sum += mk[j];
+        s[i] = sum / (nb.length + 1);
+      }
+      mk = s;
+    }
+    const P = [], at = new Map();
+    const add = (x, y, z) => { P.push(x, y, z); return P.length / 3 - 1; };
+    const corner = v => {
+      if (!at.has('v' + v)) at.set('v' + v, add(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]));
+      return at.get('v' + v);
+    };
+    const cross = (a, b) => {
+      const key = 'e' + Math.min(a, b) + '_' + Math.max(a, b);
+      if (!at.has(key)) {
+        const t = Math.min(0.95, Math.max(0.05, (0.5 - mk[a]) / (mk[b] - mk[a])));
+        at.set(key, add(...[0, 1, 2].map(k => pos[a * 3 + k] + (pos[b * 3 + k] - pos[a * 3 + k]) * t)));
+      }
+      return at.get(key);
+    };
+    const sides = [[], []];                                 // 0: the protected side, 1: the rest
+    for (let f = 0; f < this.nF; f++) {
+      const v = [idx[f * 3], idx[f * 3 + 1], idx[f * 3 + 2]], inside = v.map(i => mk[i] >= 0.5);
+      for (const side of [0, 1]) {
+        const want = side === 0, poly = [];
+        if (!inside.some(x => x === want)) continue;
+        for (let k = 0; k < 3; k++) {
+          if (inside[k] === want) poly.push(corner(v[k]));
+          if (inside[k] !== inside[(k + 1) % 3]) poly.push(cross(v[k], v[(k + 1) % 3]));
+        }
+        for (let k = 1; k + 1 < poly.length; k++) sides[side].push(poly[0], poly[k], poly[k + 1]);
+      }
+    }
+    if (!sides[0].length || !sides[1].length) return null;
+    // the cut's edge: edges of the protected side with only one triangle, joined up into loops
+    const once = new Map();
+    for (let s = 0; s < sides[0].length; s += 3) for (let k = 0; k < 3; k++) {
+      const u = sides[0][s + k], w = sides[0][s + (k + 1) % 3], back = w * 4194304 + u;
+      if (once.has(back)) once.delete(back); else once.set(u * 4194304 + w, [u, w]);
+    }
+    const next = new Map();
+    for (const [u, w] of once.values()) next.set(u, w);
+    const loops = [], used = new Set();
+    for (const start of next.keys()) {
+      if (used.has(start)) continue;
+      const loop = [];
+      let v = start;
+      while (v !== undefined && !used.has(v)) { used.add(v); loop.push(v); v = next.get(v); }
+      if (loop.length >= 3) loops.push(loop);
+    }
+    const lids = [], tris = [sides[0].slice(), sides[1].slice()];
+    for (const loop of loops) {
+      const c = [0, 0, 0];
+      for (const v of loop) for (let k = 0; k < 3; k++) c[k] += P[v * 3 + k] / loop.length;
+      const mid = add(...c);
+      const n = [0, 0, 0];
+      for (let i = 0; i < loop.length; i++) {
+        const u = loop[i], w = loop[(i + 1) % loop.length];
+        tris[0].push(w, u, mid);                            // the protected side's edge runs u -> w: its lid runs w -> u
+        tris[1].push(u, w, mid);
+        const a = [0, 1, 2].map(k => P[u * 3 + k] - c[k]), b = [0, 1, 2].map(k => P[w * 3 + k] - c[k]);
+        n[0] += b[1] * a[2] - b[2] * a[1]; n[1] += b[2] * a[0] - b[0] * a[2]; n[2] += b[0] * a[1] - b[1] * a[0];
+      }
+      const l = Math.hypot(...n) || 1;
+      let r = Infinity;
+      for (const v of loop) r = Math.min(r, Math.hypot(P[v * 3] - c[0], P[v * 3 + 1] - c[1], P[v * 3 + 2] - c[2]));
+      lids.push({ c, n: n.map(x => x / l), r });
+    }
+    const skin = list => {
+      const map = new Map(), out = [], idx2 = [];
+      for (const v of list) { if (!map.has(v)) { map.set(v, out.length / 3); out.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); } idx2.push(map.get(v)); }
+      return { pos: Float32Array.from(out), idx: Uint32Array.from(idx2) };
+    };
+    return { part: skin(tris[0]), rest: skin(tris[1]), lids };
+  }
+
   // ------------------------------------------------------------------ saving and checking
   aliveFaces() { return this.nF; }
+
+  // ------------------------------------------------------------------ the whole model (Nomad batch 5)
+  meanEdge() {
+    // the average length of a triangle's side, in mm
+    let s = 0, n = 0;
+    const idx = this.idx;
+    for (let f = 0; f < this.nF; f++) for (let k = 0; k < 3; k++) {
+      const a = idx[f * 3 + k], b = idx[f * 3 + (k + 1) % 3];
+      if (a < b) { s += Math.sqrt(this.len2(a, b)); n++; }
+    }
+    return n ? s / n : 0;
+  }
+
+  volume() {
+    let v = 0;
+    const p = this.pos, idx = this.idx;
+    for (let f = 0; f < this.nF; f++) {
+      const a = idx[f * 3] * 3, b = idx[f * 3 + 1] * 3, c = idx[f * 3 + 2] * 3;
+      v += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
+    }
+    return Math.abs(v);
+  }
+
+  area() {
+    let s = 0;
+    const c = [0, 0, 0];
+    for (let f = 0; f < this.nF; f++) { this.faceCross(f, c); s += Math.hypot(c[0], c[1], c[2]) / 2; }
+    return s;
+  }
+
+  alongSkin(a, b) {
+    // the shortest way from point a to point b over the skin (along the triangles' sides): { mm, path: [ids] } or null
+    const n = this.nV, dist = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    const heap = [[0, a]];
+    dist[a] = 0;
+    const push = (d, v) => {
+      heap.push([d, v]);
+      let i = heap.length - 1;
+      while (i > 0) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; }
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        let i = 0;
+        for (;;) {
+          const l = 2 * i + 1, r = l + 1;
+          let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          [heap[i], heap[m]] = [heap[m], heap[i]]; i = m;
+        }
+      }
+      return top;
+    };
+    while (heap.length) {
+      const [d, v] = pop();
+      if (done[v]) continue;
+      done[v] = 1;
+      if (v === b) break;
+      for (const u of this.neighbours(v)) {
+        const nd = d + Math.sqrt(this.len2(v, u));
+        if (nd < dist[u]) { dist[u] = nd; from[u] = v; push(nd, u); }
+      }
+    }
+    if (!isFinite(dist[b])) return null;
+    const path = [b];
+    while (path[path.length - 1] !== a) path.push(from[path[path.length - 1]]);
+    return { mm: dist[b], path: path.reverse() };
+  }
+
+  latticeBind(lo, hi) {
+    // for bending with a 3 x 3 x 3 box of handles: each point's three weights along each side of the box (from lo to hi).
+    // The weights pass through the handles (clay where a handle sits moves the whole way with it) and blend smoothly between.
+    const n = this.nV, w = new Float32Array(n * 9), p = this.pos;
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      const s = Math.min(1, Math.max(0, (p[i * 3 + k] - lo[k]) / Math.max(1e-9, hi[k] - lo[k])));
+      w[i * 9 + k * 3] = (2 * s - 1) * (s - 1); w[i * 9 + k * 3 + 1] = 4 * s * (1 - s); w[i * 9 + k * 3 + 2] = s * (2 * s - 1);
+    }
+    return { w, n, start: p.slice(0, n * 3) };
+  }
+
+  latticeMove(bind, C) {
+    // every point where the handles C (27 of [x, y, z], index = i + 3j + 9k) put it; protected clay stays where it was
+    const p = this.pos, w = bind.w, st = bind.start, mk = this.mask;
+    for (let v = 0; v < bind.n; v++) {
+      if (!this.vf[v].length) continue;
+      const o = v * 9;
+      let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) {
+        const wjk = w[o + 3 + j] * w[o + 6 + k];
+        for (let i = 0; i < 3; i++) {
+          const ww = w[o + i] * wjk, c = C[i + 3 * j + 9 * k];
+          x += ww * c[0]; y += ww * c[1]; z += ww * c[2];
+        }
+      }
+      const m = mk[v];
+      if (m > 0) { x += (st[v * 3] - x) * m; y += (st[v * 3 + 1] - y) * m; z += (st[v * 3 + 2] - z) * m; }
+      this.touchV(v);
+      p[v * 3] = x; p[v * 3 + 1] = y; p[v * 3 + 2] = z;
+    }
+    this.allNormals();
+  }
+
+  textureAll(fn, amount) {
+    // push every free point in or out along its facing by fn(x, y, z) (about -1 to 1) times amount mm
+    const p = this.pos, nrm = this.nrm, mk = this.mask, move = new Float32Array(this.nV);
+    for (let i = 0; i < this.nV; i++) if (this.vf[i].length && mk[i] < 0.99) move[i] = fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) * amount * (1 - mk[i]);
+    for (let i = 0; i < this.nV; i++) {
+      if (!move[i]) continue;
+      this.touchV(i);
+      for (let k = 0; k < 3; k++) p[i * 3 + k] += nrm[i * 3 + k] * move[i];
+    }
+    this.allNormals();
+  }
+
+  refineAll(maxLen) {
+    // split every side longer than maxLen, over the whole model (more detail everywhere); false if it would be too many
+    maxLen = Math.max(SMALLEST_EDGE, maxLen);
+    const max2 = maxLen * maxLen;
+    let made = 0;
+    for (let round = 0; round < 4; round++) {
+      const edges = [], idx = this.idx;
+      for (let f = 0; f < this.nF; f++) for (let k = 0; k < 3; k++) {
+        const a = idx[f * 3 + k], b = idx[f * 3 + (k + 1) % 3];
+        if (a < b) { const l = this.len2(a, b); if (l > max2) edges.push([a, b, l]); }
+      }
+      if (!edges.length) break;
+      edges.sort((x, y) => y[2] - x[2]);
+      for (const [a, b] of edges) {
+        if (this.nF + 2 > MAX_FACES) { this.full = true; break; }
+        if (this.len2(a, b) <= max2) continue;
+        if (this.split(a, b) >= 0) made++;
+      }
+    }
+    if (made) { this.changedTopology = true; this.allNormals(); }
+    return made;
+  }
+
+  coarsenAll(minLen) {
+    // fold away every side shorter than minLen, over the whole model (less detail everywhere)
+    const min2 = minLen * minLen, edges = [], idx = this.idx;
+    for (let f = 0; f < this.nF; f++) for (let k = 0; k < 3; k++) {
+      const a = idx[f * 3 + k], b = idx[f * 3 + (k + 1) % 3];
+      if (a < b) { const l = this.len2(a, b); if (l < min2) edges.push([a, b, l]); }
+    }
+    edges.sort((x, y) => x[2] - y[2]);
+    let done = 0;
+    for (const [a, b] of edges) {
+      if (!this.vf[a].length || !this.vf[b].length || this.len2(a, b) >= min2) continue;
+      if (this.mask[a] > 0.5 || this.mask[b] > 0.5) continue;           // protected clay keeps its detail
+      if (this.collapse(a, b)) done++;
+    }
+    if (done) this.allNormals();
+    return done;
+  }
+
+  scatterPoints(n, spacing, keep = null, rand = Math.random) {
+    // up to n places spread over the skin, at least `spacing` apart: [{ p: [x, y, z], n: [x, y, z] }]
+    const idx = this.idx, p = this.pos, cum = new Float64Array(this.nF), c = [0, 0, 0];
+    let tot = 0;
+    for (let f = 0; f < this.nF; f++) {
+      const ok = !keep || (keep(idx[f * 3]) && keep(idx[f * 3 + 1]) && keep(idx[f * 3 + 2]));
+      if (ok) { this.faceCross(f, c); tot += Math.hypot(c[0], c[1], c[2]) / 2; }
+      cum[f] = tot;
+    }
+    if (tot <= 0) return [];
+    const out = [], s2 = spacing * spacing;
+    for (let tries = 0; tries < n * 40 && out.length < n; tries++) {
+      const r = rand() * tot;
+      let lo = 0, hi = this.nF - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; }
+      let u = rand(), v = rand();
+      if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const a = idx[lo * 3] * 3, b = idx[lo * 3 + 1] * 3, d = idx[lo * 3 + 2] * 3;
+      const q = [0, 1, 2].map(k => p[a + k] + (p[b + k] - p[a + k]) * u + (p[d + k] - p[a + k]) * v);
+      if (out.some(o => (o.p[0] - q[0]) ** 2 + (o.p[1] - q[1]) ** 2 + (o.p[2] - q[2]) ** 2 < s2)) continue;
+      this.faceCross(lo, c);
+      const l = Math.hypot(c[0], c[1], c[2]) || 1;
+      out.push({ p: q, n: [c[0] / l, c[1] / l, c[2] / l] });
+    }
+    return out;
+  }
 
   compact() {
     // the skin with no unused points: { pos, idx } ready to save

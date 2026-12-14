@@ -835,6 +835,55 @@ def _thicken(solid, thin_wall, progress):
     return (out, True) if manifold_ok(out) else (solid, False)
 
 
+FEET_REACH_MM = 3.0      # "auto" flatten: parts that come within this of the bed are feet, fins or paws that should touch it
+FEET_MOST_MM = 3.0       # ...but never shave more than this to get them all down
+FEET_STEP_MM = 0.25
+FEET_PATCH_MM2 = 4.0     # a foot "touches" when it has at least this much flat contact patch (about 2 x 2 mm)
+
+
+BACK_SHARE = 0.7         # "back" flatten (a mini flexi figure lying face up): cut until this share of its outline lies on the bed
+BACK_MOST = 0.55         # ...but never cut away more than this share of its thickness
+BACK_STEP_MM = 0.5
+
+
+def back_shave(solid, zmin=None):
+    """How deep to cut a lying figure's back flat so most of it lies on the bed: the hands, the neck and the waist too
+    (the mini flexi figure's 'flatten the back at hand depth'). Returns (mm, share of the outline touching)."""
+    box = solid.bounding_box()
+    zmin = float(box[2]) if zmin is None else float(zmin)
+    deep = float(box[5]) - zmin
+    outline = solid.project().area()
+    if outline <= 0:
+        return 0.0, 0.0
+    best = (0.0, 0.0)
+    for t in np.arange(BACK_STEP_MM, BACK_MOST * deep + 1e-9, BACK_STEP_MM):
+        share = solid.slice(zmin + float(t)).area() / outline
+        best = (float(t), share)
+        if share >= BACK_SHARE:
+            break
+    return round(best[0], 2), best[1]
+
+
+def feet_shave(solid, zmin=None):
+    """How much to shave off the underside so that every low part (each foot, fin or paw that comes within FEET_REACH_MM
+    of the bed) has a real flat patch on the bed, not just its lowest point (the flexi videos shaved 1, then 2, then
+    2.5 mm until every fin touched). Returns (mm to shave, how many low parts, how many still don't touch)."""
+    b = solid.bounding_box()
+    zmin = float(b[2]) if zmin is None else float(zmin)
+    reach = solid.slice(zmin + FEET_REACH_MM)
+    feet = [p for p in reach.decompose() if p.area() > 1.0]
+    if not feet:
+        return 0.0, 0, 0
+
+    def short(t):
+        patch = solid.slice(zmin + t)
+        return [f for f in feet if (f ^ patch).area() < min(FEET_PATCH_MM2, 0.5 * f.area())]
+    for t in np.arange(FEET_STEP_MM, FEET_MOST_MM + 1e-9, FEET_STEP_MM):
+        if not short(float(t)):
+            return float(t), len(feet), 0
+    return FEET_MOST_MM, len(feet), len(short(FEET_MOST_MM))
+
+
 def finish(shape, up="y", front="z", height_mm=100.0, settings=None, joint_min_mm=7.7, progress=lambda msg: None):
     """Steps 6-8. `shape` is the dict from repair_shape. Returns the finished mesh in millimetres,
     sitting on the bed, with per-point problem flags and the after-inventory."""
@@ -849,9 +898,24 @@ def finish(shape, up="y", front="z", height_mm=100.0, settings=None, joint_min_m
     progress("Step 6 of 8 - Scaling and standing it on the bed…")
     note = step(6, "Scale and orient")
     rot = orientation_matrix(up, front)
-    flat = max(0.0, float(cfg["flatten_bottom"]))
+    auto = str(cfg["flatten_bottom"]).strip().lower() == "auto"
+    back = str(cfg["flatten_bottom"]).strip().lower() == "back"
     v = shape["verts"] @ rot.T
-    k = (height_mm + flat) / float(np.ptp(v[:, 2]))
+    feet = None
+    back_cut = None
+    if back:                                                 # a figure lying face up: cut its back flat at hand depth
+        k0 = height_mm / float(np.ptp(v[:, 2]))
+        trial = to_manifold(v * k0, shape["faces"])
+        flat, share = back_shave(trial, float((v * k0)[:, 2].min()))
+        back_cut = (flat, share)
+    elif auto:                                               # just enough for every foot, fin and paw to touch
+        k0 = height_mm / float(np.ptp(v[:, 2]))
+        trial = to_manifold(v * k0, shape["faces"])
+        flat, n_feet, floating = feet_shave(trial, float((v * k0)[:, 2].min()))
+        feet = (n_feet, floating)
+    else:
+        flat = max(0.0, float(cfg["flatten_bottom"]))
+    k = (height_mm + flat) / float(np.ptp(v[:, 2])) if back_cut is None else height_mm / float(np.ptp(v[:, 2]))
     v = v * k
     solid = to_manifold(v, shape["faces"])
     zmin = float(v[:, 2].min())
@@ -864,7 +928,20 @@ def finish(shape, up="y", front="z", height_mm=100.0, settings=None, joint_min_m
     shift = np.array([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -zmin])
     solid = solid.translate(tuple(shift))
     note.append(f"Scaled to {height_mm:g} mm tall and stood it Z-up ('{up}' in the file is up, '{front}' is the front).")
-    if flat > 0:
+    if back_cut is not None:
+        note.append(f"Cut its back flat {back_cut[0]:g} mm deep, so {100 * back_cut[1]:.0f}% of its outline lies on the bed "
+                    f"(the hands, neck and waist too). It is now {height_mm - back_cut[0]:g} mm thick.")
+    if feet is not None and feet[0]:
+        n_feet, floating = feet
+        parts = f"{n_feet} part{'s' if n_feet != 1 else ''} near the bed (feet, fins or paws)"
+        if floating:
+            note.append(f"Shaved {flat:g} mm off the underside (the most it will do by itself); {floating} of the {parts} still "
+                        "don't touch the bed, so they will need supports or a bigger shave.")
+        elif flat > 0:
+            note.append(f"Shaved {flat:g} mm off the underside: just enough for all {parts} to sit flat on the bed.")
+        else:
+            note.append(f"All {parts} already sit flat on the bed, so nothing was shaved.")
+    elif flat > 0:
         note.append(f"Shaved {flat:g} mm off the underside so it sits flat on the bed.")
 
     # ---- 7. printability ---------------------------------------------------

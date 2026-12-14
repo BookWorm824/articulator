@@ -1342,7 +1342,7 @@ TEMPLATES = {
                    F("curve", "Curve the words (%)", "number", 0, min=-100, max=100, step=5),
                    CHOICE("hole", "Hanging hole", "none", {"none": "None", "top": "At the top", "corners": "Two corners"}),
                    MM("hole_mm", "Hole size", 4, 2, 12), F("spacing", "Letter spacing (%)", "number", 0, min=-30, max=60, step=1),
-                   only(MM("base_t", "Backing thickness", 3, 0.6, 20), "3d"), only(MM("letters_t", "Letters stand up", 1.2, 0.4, 10), "3d"),
+                   only(MM("base_t", "Backing thickness", 3, 0.6, 20), "3d"), only(MM("letters_t", "Raised letter height", 1.2, 0.4, 10), "3d"),
                    SLOT("base_slot", "Backing colour", 2), SLOT("letter_slot", "Letters colour", 1),
                    only(CHOICE("letters", "Letters", "engrave", {"engrave": "Engrave", "score": "Score outline", "cut": "Cut out to glue on"}), "laser")]},
     "script_name": {
@@ -1351,22 +1351,22 @@ TEMPLATES = {
         "fields": [TEXT("Lilly Mae"), FONT("Pacifico"), MM("letter_mm", "Letter height", 30, 6, 250),
                    CHOICE("bar", "Bar along the bottom", "auto", {"auto": "Only if needed", "always": "Always", "never": "Never"}),
                    CHOICE("dots", "Dots on i and j", "join", {"join": "Tie them on", "drop": "Leave them off", "keep": "Keep loose"}),
-                   CHECK("outline", "Smooth outline behind the name (two colours or two layers)", True), MM("border", "Outline thickness", 3, 1, 15),
+                   CHECK("outline", "Smooth outline behind the name (two colours or two layers)", True), MM("border", "Border width", 3, 1, 15),
                    CHOICE("picture", "Little picture", "none", PICTURES), MM("weight", "Fatten the letters", 0.3, -1, 3, step=0.1), F("curve", "Curve the words (%)", "number", 0, min=-100, max=100, step=5),
-                   only(MM("base_t", "Outline thickness (height)", 2.5, 1, 10), "3d"), only(MM("thick", "Name thickness", 1.5, 0.6, 20), "3d"),
+                   only(MM("base_t", "Base thickness", 2.5, 1, 10), "3d"), only(MM("thick", "Name thickness", 1.5, 0.6, 20), "3d"),
                    SLOT("base_slot", "Outline colour", 2), SLOT("slot", "Name colour", 1)]},
     "keychain": {
         "title": "Keychain", "group": "Names and text", "outputs": ["3d", "laser"], "build": keychain,
         "about": "A name with a thick, smooth outline in a second colour and a ring loop. Fatten the letters, curve the name, add a little picture.",
         "fields": [TEXT("Ethan"), FONT("Luckiest Guy"), MM("letter_mm", "Letter height", 14, 5, 60),
-                   CHOICE("picture", "Little picture", "none", PICTURES), CHOICE("picture_at", "Picture goes", "after", {"after": "After the name", "before": "Before the name"}),
-                   MM("border", "Outline thickness", 3.2, 1, 12), CHECK("smooth", "Smooth outline (no dips between letters)", True),
+                   CHOICE("picture", "Little picture", "none", PICTURES), when(CHOICE("picture_at", "Picture goes", "after", {"after": "After the name", "before": "Before the name"}), picture=[k for k in PICTURES if k != "none"]),
+                   MM("border", "Border width", 3.2, 1, 12), CHECK("smooth", "Smooth outline (no dips between letters)", True),
                    MM("weight", "Fatten the letters", 0.3, -1, 3, step=0.1), F("curve", "Curve the name (%)", "number", 0, min=-100, max=100, step=5),
                    F("spacing", "Letter spacing (%)", "number", -4, min=-30, max=40, step=1),
                    CHOICE("style", "Shape", "outline", {"outline": "Outline round the letters", "tag": "Rounded tag"}),
                    CHOICE("loop", "Ring loop", "left", {"left": "On the left", "right": "On the right", "top": "On top", "none": "No loop"}),
-                   MM("hole_mm", "Ring hole", 4.5, 2.5, 10),
-                   only(MM("base_t", "Outline thickness (height)", 3, 1, 8), "3d"), only(MM("letters_t", "Letters stand up", 1.4, 0.4, 5), "3d"),
+                   MM("hole_mm", "Hole diameter", 4.5, 2.5, 10),
+                   only(MM("base_t", "Base thickness", 3, 1, 8), "3d"), only(MM("letters_t", "Raised letter height", 1.4, 0.4, 5), "3d"),
                    SLOT("base_slot", "Outline colour", 7), SLOT("letter_slot", "Letters colour", 1),
                    only(CHOICE("letters", "Letters", "engrave", {"engrave": "Engrave", "score": "Score outline", "layer": "Cut as a second layer"}), "laser")]},
     "big_letter": {
@@ -1390,7 +1390,7 @@ TEMPLATES = {
         "about": "Words on one or two stakes, as one piece. One, two or three lines.",
         "fields": [TEXT("Happy\nBirthday", lines=True), FONT("Pacifico"), MM("width", "Width", 140, 40, 300),
                    CHOICE("stakes", "Stakes", 2, {1: "One", 2: "Two"}), MM("stake_mm", "Stake length", 60, 20, 150),
-                   CHECK("layered", "Layered: words on a smooth outline (two colours or two layers)", True), MM("border", "Outline thickness", 3, 1, 12),
+                   CHECK("layered", "Layered: words on a smooth outline (two colours or two layers)", True), MM("border", "Border width", 3, 1, 12),
                    MM("weight", "Fatten the letters", 0.3, -1, 3, step=0.1), F("curve", "Curve the words (%)", "number", 0, min=-100, max=100, step=5),
                    only(MM("thick", "Back thickness", 3, 1.5, 8), "3d"), only(MM("top_t", "Words stand up", 1.2, 0.4, 5), "3d"),
                    SLOT("base_slot", "Back colour", 4), SLOT("slot", "Words colour", 1)]},
@@ -1673,7 +1673,21 @@ def _split_long(tri, corner, longest):
     return tri, corner
 
 
-def thumbnail(template_id, width=320, height=210) -> bytes:
+def picture_of(solids, palette=None, view=None, width=320, height=210) -> bytes:
+    """A picture (PNG) of any solids [(slot, solid, name)], drawn the way the Home page draws a tool (for the model
+    library and the like). view: 0 seen from above to 1 from the front, or None to decide from the shape."""
+    import uuid
+    made = Made()
+    made.solids, made.palette, made.view = list(solids), palette, view
+    tid = "_picture_" + uuid.uuid4().hex[:10]
+    TEMPLATES[tid] = {"title": "x", "group": "x", "about": "x", "outputs": ["3d"], "fields": [], "build": lambda s, output, **_: made}
+    try:
+        return thumbnail(tid, width, height, cache=False)
+    finally:
+        TEMPLATES.pop(tid, None)
+
+
+def thumbnail(template_id, width=320, height=210, cache=True) -> bytes:
     """A small picture (PNG, see-through background) of what a template makes with its starting settings, seen from
     slightly above. Kept in the thumbs folder, so it is only drawn once."""
     import hashlib
@@ -1683,10 +1697,11 @@ def thumbnail(template_id, width=320, height=210) -> bytes:
     from . import repair
     t = TEMPLATES[template_id]
     key = hashlib.sha1(json.dumps([t["fields"], t["outputs"], THUMB_VERSION], sort_keys=True, default=str).encode()).hexdigest()[:10]
-    THUMBS.mkdir(exist_ok=True)
     cached = THUMBS / f"{template_id}-{key}.png"
-    if cached.exists():
-        return cached.read_bytes()
+    if cache:
+        THUMBS.mkdir(exist_ok=True)
+        if cached.exists():
+            return cached.read_bytes()
     output = "3d" if "3d" in t["outputs"] else t["outputs"][0]
     made, output = make(template_id, {}, output, bed=(256.0, 256.0, 256.0))
     if made.home is not None:                                # the tool has a picture of its own (a lamp, shown lit)
@@ -1697,7 +1712,8 @@ def thumbnail(template_id, width=320, height=210) -> bytes:
         im.paste(own, ((width - own.width) // 2, (height - own.height) // 2), own)
         buf = io.BytesIO()
         im.save(buf, "PNG")
-        cached.write_bytes(buf.getvalue())
+        if cache:
+            cached.write_bytes(buf.getvalue())
         return buf.getvalue()
     if output == "3d":
         solids = getattr(made, "home_solids", None) or (made.preview if made.preview is not None else made.solids)   # a picture of just the
@@ -1812,7 +1828,8 @@ def thumbnail(template_id, width=320, height=210) -> bytes:
     im = im.resize((width, height), Image.LANCZOS)
     buf = io.BytesIO()
     im.save(buf, "PNG")
-    cached.write_bytes(buf.getvalue())
+    if cache:
+        cached.write_bytes(buf.getvalue())
     return buf.getvalue()
 
 
@@ -1897,6 +1914,7 @@ def laser_preview(made, material_mm=3.0):
 _BUILT = {}                   # key -> {"result", "made", "ctx", "own_palette"}
 _BUILT_MOST = 4
 _WRITTEN = {}                 # (folder, part id) -> the key its files in output/ were written for
+_SMALL_FITS = {}              # a piece's shape -> whether it fits the small-parts cylinder (the slowest check)
 CACHE_VERSION = 1             # bump when results change shape, so old remembered builds are ignored
 _CODE_STAMP = max((f.stat().st_mtime for f in Path(__file__).parent.glob("*.*") if f.suffix in (".py", ".json")), default=0)
                               # (an update changes the code: builds remembered before it are made again)
@@ -2025,6 +2043,7 @@ def _build_part_fresh(resolved, part, folder, progress=lambda m: None):
               "warnings": made.warnings, "checklist": [], "jointed": None, "after": {"size": [0.0, 0.0, 0.0]},
               "outputs": {"stl": None, "3mf": None, "svg": None, "dxf": None, "checks_file": None, "folder": folder / "output"},
               "slots": [], "plates": []}
+    result["handles"] = getattr(made, "handles", None)          # divider handles the page lets you drag (Build list 57)
     if made.palette:
         result["filaments"] = [made.palette[i] if i < len(made.palette) else colors.SLOT_COLORS[i] for i in range(8)]
     if made.preview is not None:
@@ -2068,7 +2087,8 @@ def _build_part_fresh(resolved, part, folder, progress=lambda m: None):
         from . import estimate
         all_parts = [sol for plate in plates for o in plate["objects"] for _, sol, _ in o["parts"]]
         out.append({**item("pass", "Filament", estimate.words(all_parts) + " " + estimate.time_words(all_parts)
-                           + " (a rough guess: your slicer gives the real figure)."), "grams": round(estimate.grams(all_parts), 1)})
+                           + " (a rough guess: your slicer gives the real figure)."), "grams": round(estimate.grams(all_parts), 1),
+                    "hours": round(estimate.hours(all_parts), 2)})
         cyl = f"the small-parts cylinder ({checks.SMALL_ACROSS:g} mm across, {checks.SMALL_DEEP:g} mm deep)"
         if made.plates:                                                            # each object is one thing off the bed
             pieces = [union_solids([sol for _, sol, _ in o["parts"]]) for plate in made.plates for o in plate["objects"]]
@@ -2078,7 +2098,8 @@ def _build_part_fresh(resolved, part, folder, progress=lambda m: None):
         # cylinder's own corner-to-corner can't go in, however it is turned, so it needn't be measured)
         reach = math.hypot(checks.SMALL_ACROSS, checks.SMALL_DEEP)
         pieces = [p for p in pieces if p.volume() > 0.01]
-        measured = {}                                      # the same piece turned or moved (a chain's links) is measured once
+        measured = _SMALL_FITS                             # the same piece turned or moved (a chain's links) is measured once,
+                                                           # and remembered for the next build
 
         def fits(p):
             pv = repair.from_manifold(p)[0]
@@ -2200,7 +2221,7 @@ from . import pictures  # noqa: E402,F401  Batch 4: pictures and photos
 from . import games  # noqa: E402,F401  Batch 5: games and puzzles
 from . import holders  # noqa: E402,F401  Batch 6: holders that fit real things
 from . import workshop  # noqa: E402,F401  Batch 7: workshop tools
-from . import party, more_gifts, gridbins, fidgets, more_boxes, more_pictures, more_toys, splitter, laser_tools, textures, more_holders, wearables, marble, modular, tricks, slotted, cutters, ball_lamp, pendant, flappers, scenes, extras, dollhouse, furniture, kitcard, gameset, chess, lampshade, relief, wordshape, dough_kit, wrapwing, shop_goods, pretend_shop  # noqa: E402,F401  extras: party glasses, tote charms, earrings, bookmarks, clocks, grid storage
+from . import party, more_gifts, gridbins, fidgets, more_boxes, more_pictures, more_toys, splitter, laser_tools, textures, more_holders, wearables, marble, modular, tricks, slotted, cutters, ball_lamp, pendant, flappers, scenes, extras, dollhouse, furniture, kitcard, gameset, chess, lampshade, relief, wordshape, dough_kit, wrapwing, shop_goods, pretend_shop, finishing, mould_box, light_makers, gadget_makers, display_makers, cake_toppers, book_lamp, food_box, cookie_roller, take_apart, cutter_set, cake_stand, play_food, colour_parts, cash_register, advent_house, tool_tray, play_set, gift_box, display_base, memory_game, face_board, tower_set  # noqa: E402,F401  extras: party glasses, tote charms, earrings, bookmarks, clocks, grid storage
 
 
 # Big toys: choose your printer's bed, and anything bigger than it is cut to fit, with dovetails (app/bedfit.py)

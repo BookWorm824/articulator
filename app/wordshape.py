@@ -383,7 +383,7 @@ TEMPLATES = {
                    only(CHECK("guide", "Score where the pieces go on the backing", True), "laser"),
                    only(CHOICE("top", "The letters' tops", "rounded", TOPS), "3d"),
                    only(MM("base_t", "Backing thickness", 2.0, 1.2, 6.0, step=0.2), "3d"),
-                   only(MM("top_t", "Letters stand up by", 1.4, 0.6, 6.0, step=0.2), "3d"),
+                   only(MM("top_t", "Raised letter height", 1.4, 0.6, 6.0, step=0.2), "3d"),
                    SLOT("base_slot", "Backing colour", 3), SLOT("top_slot", "Letters colour", 1)]},
 }
 

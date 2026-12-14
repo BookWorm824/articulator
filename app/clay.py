@@ -119,12 +119,12 @@ def next_piece(folder: Path, part_id: str) -> Path:
     return Path(folder) / f"{safe}_piece{n}.stl"
 
 
-SCENE_OPS = {0: "model", 1: "join", 2: "cut", 3: "apart", 4: "overlap"}
+SCENE_OPS = {0: "model", 1: "join", 2: "cut", 3: "apart", 4: "overlap", 5: "peg"}
 
 
 def read_scene(blob: bytes, most_faces: int = 3_000_000):
     """The sculpture sent by the page: uint32 how many skins, then for each: uint32 what to do (0 the model, 1 join on,
-    2 cut out, 3 separate part, 4 keep the overlap), uint32 points, uint32 triangles, float32 x y z..., uint32 a b c...
+    2 cut out, 3 separate part, 4 keep the overlap, 5 a loose peg), uint32 points, uint32 triangles, float32 x y z..., uint32 a b c...
     Returns [(what, verts, faces)], the model first. ValueError if it doesn't add up."""
     if len(blob) < 4:
         raise ValueError("nothing was sent")
@@ -152,14 +152,29 @@ def read_scene(blob: bytes, most_faces: int = 3_000_000):
     return out
 
 
+def peg_hole(verts, gap):
+    """The hole for a loose peg: the peg made `gap` mm bigger all round and at both ends. A peg is a cylinder, so its
+    own three directions (the long way is its axis) are found from its points, and the gap is added along each; it
+    never grows with the size of the model."""
+    v = np.asarray(verts, dtype=np.float64)
+    c = v.mean(axis=0)
+    _, _, way = np.linalg.svd(v - c, full_matrices=False)
+    local = (v - c) @ way.T
+    half = np.abs(local).max(axis=0)
+    return (local * ((half + gap) / np.maximum(half, 1e-6))) @ way + c
+
+
 def combine_scene(meshes):
     """The model with every piece joined on, kept only where it overlaps, or cut out (in that order, so a hole cuts
     through a piece joined on too); separate parts come back on their own. {model, apart, notes}"""
     from . import repair
     notes, apart = [], []
     model = repair.to_manifold(meshes[0][1], meshes[0][2])
-    joins, overlaps, cuts = [], [], []
+    joins, overlaps, cuts, pegs = [], [], [], []
     for n, (op, v, f) in enumerate(meshes[1:], 1):
+        if op == "peg":
+            pegs.append((v, f))
+            continue
         try:
             solid = repair.to_manifold(v, f)
             if solid.is_empty() or solid.volume() < 0.01:
@@ -176,6 +191,9 @@ def combine_scene(meshes):
         model = model - s
     if model.is_empty() or model.volume() < 0.01:
         return {"model": None, "apart": apart, "notes": ["That would leave nothing of the model. Change what the pieces do and save again."]}
+    if pegs:
+        model, apart, more = _fit_pegs(model, apart, pegs)
+        notes += more
     bits = sorted(model.decompose(), key=lambda b: -b.volume())
     loose = [b for b in bits[1:] if b.volume() >= 1.0]
     if loose:
@@ -184,3 +202,38 @@ def combine_scene(meshes):
                      f"{'they print' if many else 'it prints'} loose. Push {'them' if many else 'it'} into the model a little, "
                      "or make it a separate part.")
     return {"model": model, "apart": apart, "notes": notes}
+
+
+def _fit_pegs(model, apart, pegs):
+    """Each loose peg cuts a hole (your push fit bigger all round) into the model and into the separate parts it
+    reaches, and is saved as a little part of its own. A peg whose hole would break out through the outside is left
+    out, with a note. Returns (model, apart parts, notes)."""
+    from . import calibrate, repair
+    gap = float(calibrate.current()["fit"])
+    notes, loose = [], []
+    for v, f in pegs:
+        try:
+            peg = repair.to_manifold(v, f)
+            hole = repair.to_manifold(peg_hole(v, gap), f)
+        except Exception:                                      # noqa: BLE001
+            notes.append("A peg couldn't be made, so it was left out: glue that part on instead.")
+            continue
+        reach = [k for k, s in enumerate([model] + apart) if (hole ^ s).volume() > 0.01 * hole.volume()]
+        if len(reach) < 2:
+            notes.append("A peg doesn't reach across the cut, so it was left out: glue that part on instead.")
+            continue
+        whole = model
+        for s in apart:
+            whole = whole + s
+        if (hole - whole).volume() > 0.03 * hole.volume():
+            notes.append("A peg would break out through the side, so it was left out: glue that part on, or cut it "
+                         "where the clay is thicker.")
+            continue
+        model = model - hole
+        apart = [s - hole if k + 1 in reach else s for k, s in enumerate(apart)]
+        loose.append(peg)
+    if loose:
+        notes.append(f"{len(loose)} loose peg{'s' if len(loose) != 1 else ''} saved as {'their' if len(loose) != 1 else 'its'} own "
+                     f"part{'s' if len(loose) != 1 else ''}; the holes are {gap:g} mm bigger all round (your push fit), "
+                     "whatever size you print it.")
+    return model, apart + loose, notes

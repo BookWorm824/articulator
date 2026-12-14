@@ -51,6 +51,8 @@ def extra_fields(s, kind):
             why.append(f"'pitch' should be {PITCH_RANGE[0]:g} to {PITCH_RANGE[1]:g} mm; I used 3.")
             p = 3.0
         out["pitch"] = round(p, 2)
+        if str(s.get("hand") or "").strip().lower() == "left":
+            out["hand"] = "left"                            # turns the other way (screws on anticlockwise)
     if kind == "picture":
         name = str(s.get("picture") or "").strip()
         if name and "/" not in name and "\\" not in name and not name.startswith("."):
@@ -87,7 +89,8 @@ def mesh_part(s, folder=None, target=None):
             raise ValueError("it wraps round a shape that isn't a cylinder or tube any more")
         return wrapped(s, target, folder)
     if s["shape"] == "thread":
-        return place_mesh(thread_solid(s["size"][0], s.get("pitch", 3), s["size"][2], inside=bool(s.get("hole")), gap=thread_gap()), s)
+        return place_mesh(thread_solid(s["size"][0], s.get("pitch", 3), s["size"][2], inside=bool(s.get("hole")), gap=thread_gap(),
+                                       left=s.get("hand") == "left"), s)
     if s["shape"] == "picture":
         return place_mesh(flat_outline(s, folder).extrude(float(s["size"][2])), s)
     raise ValueError(f"I can't make a {s['shape']} as a mesh.")
@@ -123,9 +126,11 @@ def thread_gap():
     return round(max(0.25, float(calibrate.current()["fit"]) + 0.15), 2)
 
 
-def thread_solid(diameter, pitch, length, inside=False, gap=THREAD_GAP, segments=None):
+def thread_solid(diameter, pitch, length, inside=False, gap=THREAD_GAP, segments=None, left=False):
     """A threaded rod (or, inside=True, the shape of the hole it screws into: grown by the gap) standing on the bed,
-    diameter = across the thread's tips. Its sides slope at 45 degrees and its tips and roots are flat, so it prints upright."""
+    diameter = across the thread's tips. Its sides slope at 45 degrees and its tips and roots are flat, so it prints upright.
+    left=True makes a left-handed thread (it screws on anticlockwise); a rod and its hole must both be the same hand."""
+    turn = 1.0 if left else -1.0
     D = float(diameter) + (2 * gap if inside else 0.0)
     P = max(0.8, float(pitch))
     L = float(length)
@@ -149,7 +154,7 @@ def thread_solid(diameter, pitch, length, inside=False, gap=THREAD_GAP, segments
     verts = []
     for z in zs:
         for a in th:
-            r = Rmin + depth * prof(z / P - a / (2 * np.pi))
+            r = Rmin + depth * prof(z / P + turn * a / (2 * np.pi))
             if not inside and (z < 1e-9 or z > L - 1e-9):        # a rod's ends are eased in, so it starts into its hole
                 r = min(r, Rmin + depth * 0.5)
             verts.append((r * math.cos(a), r * math.sin(a), z))

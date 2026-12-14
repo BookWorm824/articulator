@@ -15,7 +15,7 @@ import manifold3d
 import numpy as np
 
 from . import makers
-from .makers import CS, CHECK, CHOICE, FONT, MM, SLOT, TEXT, F, Made, extrude, poly, rounded_rect, size_of, union
+from .makers import CS, CHECK, CHOICE, FONT, MM, SLOT, TEXT, F, Made, extrude, poly, rounded_rect, size_of, union, when
 
 GAMES = "Games and puzzles"
 GIFTS = "Ornaments, tags and gifts"
@@ -136,6 +136,15 @@ def creature_parts(kind, length, width, segs):
         pieces.append(seg)
         x = seg.bounds()[2] + space
     # the head (right)
+    head = _head_shape(kind, width, head_len)
+    hb = head.bounds()
+    head = head.translate((x - hb[0], 0))
+    pieces.append(head)
+    return pieces, extras, _eyes(kind, head, width)
+
+
+def _head_shape(kind, width, head_len):
+    """Articulator's own simple head for each creature, seen from above, nose to the right (not yet placed)."""
     if kind == "fish":
         head = makers.oval(head_len, width * 1.05)
         head = union(head, makers.oval(head_len * 0.45, width * 0.62).translate((head_len * 0.33, 0)))
@@ -152,21 +161,342 @@ def creature_parts(kind, length, width, segs):
         for sy in (1, -1):                                       # antennae
             head = union(head, makers.rounded_rect(width * 0.12, width * 0.5, 1.0).rotate(-sy * 30).translate((width * 0.12, sy * width * 0.62)),
                          makers.circle(width * 0.2).translate((width * 0.25, sy * width * 0.85)))
-    hb = head.bounds()
-    head = head.translate((x - hb[0], 0))
-    pieces.append(head)
+    return head
+
+
+def _eyes(kind, head, width):
+    """The two eyes on a placed head."""
     hb = head.bounds()
     eye_x = hb[0] + (hb[2] - hb[0]) * (0.62 if kind != "caterpillar" else 0.6)
     eye_r = width * 0.09
-    eyes = union(*[makers.circle(2 * eye_r).translate((eye_x, sy * width * 0.22)) for sy in (1, -1)])
-    return pieces, extras, eyes
+    return union(*[makers.circle(2 * eye_r).translate((eye_x, sy * width * 0.22)) for sy in (1, -1)])
 
 
-def flexi_creature(s, output):
+def _key_loop(head):
+    """A keyring loop (a round tab with a 5.5 mm hole) at the very front of a head outline. Returns (tab, hole)."""
+    hb = head.bounds()
+    ro, ri = 5.5, 2.75
+    c = (hb[2] + ro - 2.2, (hb[1] + hb[3]) / 2)
+    tab = union(CS.circle(ro, 64).translate(c),
+                CS.batch_hull([CS.circle(ro * 0.8, 48).translate(c), CS.circle(ro * 0.8, 48).translate((c[0] - ro, c[1]))]))
+    return tab, CS.circle(ri, 48).translate(c)
+
+
+# ----------------------------------------------------------------------------
+# Flexi creature with themed links (Reel 43): every link is shaped like the theme (a leaf, a scale, a feather...) and
+# nests in the one behind it. Each link's back end is a big round end centred on its pin, and it sits in a curved notch at
+# the front of the link behind, so the two turn round the pin without rubbing and only a thin curved seam shows.
+# The joint is the "pin in a hood" of app/flexi.py made longer: the round end keeps the pin under a roof, and the link
+# behind slides a flat tongue in under it on the bed. The hood's ceiling rises at 45 degrees from its walls (an "attic"),
+# so the flat part of the roof never spans more than about 10 mm and it all prints with no supports.
+# ----------------------------------------------------------------------------
+LINKS = {"plain": "Plain pieces", "scales": "Scales (a dragon)", "leaves": "Leaves (a caterpillar)",
+         "bands": "Stripes (a snake)", "feathers": "Feathers (a bird or phoenix)", "bones": "Bones (a skeleton)"}
+HEADS = {"shapes": "Articulator's simple head", "model": "Your own head model (from your library, Tripo or Meshy)"}
+HEAD_POSES = {"face_up": "Standing up, facing the front (it is laid on its back, face up)",
+              "flat_right": "Already lying flat, nose to the right", "flat_left": "Already lying flat, nose to the left"}
+LINK_GAP = 0.6           # the curved seam between two links (straight up and down, so it prints clean)
+LINK_SWING = 20.0        # how far each joint bends each way, degrees
+RELIEF = 0.8             # how far a pattern stands up on top of a link
+SWEEP_MORE = 3.0         # the links are kept clear a few degrees past where the joint stops
+
+
+def link_joint(T, g):
+    """The joint's sizes for links T mm thick with a g mm gap: the same at every link and never scaled with the toy."""
+    from . import flexi
+    d = flexi.sizes(11.0, T, g, LINK_GAP, LINK_SWING)
+    return flexi.sizes(11.0, T, g, LINK_GAP, LINK_SWING, narrow=2 * d["hood_r"])
+
+
+def link_cutters(d, rho, T):
+    """The joint's solids in its own frame (origin on the bed under the pin, x towards the link behind, z up), for a round
+    end `rho` mm across: hood (cut from the link in front, under its roof), tongue (added to the link behind), pin (added
+    to the link in front, standing on the bed and joined to the roof)."""
+    from . import flexi
+    t, rg, g, gap, S = d["tongue"], d["roof_gap"], d["clearance"], d["gap"], d["swing"]
+    pr, fl, g2, eye_r, neck = d["pin_r"], d["flare"], d["eye_gap"], d["eye_r"], d["neck"]
+    reach = rho + gap + 2.0 + gap                            # the tongue reaches 2 mm into the link behind
+    out = reach + 1.0
+    z0 = t + rg
+    c = max(0.0, T - flexi.ROOF_MM - z0)                     # how high the attic rises over the tongue
+    strip = CS.square((out, 2 * (neck + g))).translate((0.0, -(neck + g)))
+    turns = np.linspace(-S, S, max(3, int(math.ceil(S / 2.5)) * 2 + 1))
+    room = CS.circle(eye_r + g, 48)
+    for t0, t1 in zip(turns[:-1], turns[1:]):               # the tongue's neck swept from one side to the other
+        room = room + CS.batch_hull([strip.rotate(float(t0)), strip.rotate(float(t1))])
+    hood = room.extrude(z0 + 1.0).translate((0.0, 0.0, -1.0))
+    if c > 0.3:
+        lid = room.hull()
+        hood = hood + M.batch_hull([extrude(lid, 0.01, z0 - 0.01), extrude(lid.offset(-0.9 * c, ROUND), 0.01, z0 + c - 0.01)])
+    tongue = (CS.circle(eye_r, 48) + CS.square((reach, 2 * neck)).translate((0.0, -neck))).extrude(t)
+    eye = M.cylinder(fl + 1.0, pr + fl + 1.0 + g2, pr + g2, 48).translate((0.0, 0.0, -1.0)) + \
+        M.cylinder(t + 1.0 - fl + 0.01, pr + g2, pr + g2, 48).translate((0.0, 0.0, fl - 0.01))
+    top = z0 + c + 0.8
+    pin = M.cylinder(fl, pr + fl, pr, 48) + M.cylinder(top - fl + 0.01, pr, pr, 48).translate((0.0, 0.0, fl - 0.01))
+    return {"hood": hood, "tongue": tongue - eye, "pin": pin, "attic": c, "reach": reach}
+
+
+def _turn(cs, P, deg):
+    return cs.translate((-P[0], -P[1])).rotate(deg).translate(P)
+
+
+def _strip(pts, w):
+    """A strip `w` wide along a line of points (rounded ends)."""
+    return union(*[CS.batch_hull([CS.circle(w / 2, 16).translate(a), CS.circle(w / 2, 16).translate(b)])
+                   for a, b in zip(pts[:-1], pts[1:])])
+
+
+def _link_outline(theme, x0, x1, w, rho, tip=False):
+    """A link's outline from x0 (the middle of its round back end, or the tail's tip) to x1 (its front), w wide, with a
+    round back end `rho` across. tip: the tail's last link, which ends in a point instead of a round end."""
+    L = x1 - x0
+    back = CS.circle(1.8, 32).translate((x0 + 1.8, 0)) if tip else CS.circle(rho, 96).translate((x0, 0))
+    if theme == "bands":                                     # a smooth pebble
+        r = max(min(w / 2, L * 0.5), 2.0)
+        return CS.batch_hull([back, CS.circle(r, 96).translate((max(x1 - r, x0), 0))])
+    if theme == "bones":                                     # a vertebra: a round middle with a rib out to each side, a knob on each
+        r = 5.0 if tip else rho * 0.85
+        body = CS.batch_hull([back, CS.circle(r, 64).translate((max(x1 - r, x0 + 0.1), 0))])
+        xm = x1 - r * 1.6 if tip else x0 + rho * 0.9         # the ribs stand in front of the round end, angled back
+        span = max(w / 2 - 3.0, (r if tip else rho) + 4.5)
+        for sy in (1, -1):
+            end = (xm - 3.5, sy * span)
+            body = union(body, _strip([(xm, 0.0), end], 4.4), CS.circle(3.2, 32).translate(end))
+        return body
+    a, b = {"leaves": (0.42, 0.5), "scales": (0.32, 0.5), "feathers": (0.5, 0.42)}.get(theme, (0.42, 0.5))
+    if tip:                                                  # the tail's tip: a long taper to a point
+        a, b = L * 0.3, 0.46
+    a = max(L * a if not tip else a, 2.0)
+    shape = CS.batch_hull([back, CS.circle(1.0, 96).scale((a, w * b)).translate((x1 - a, 0))])
+    if theme == "feathers":                                  # two little splits in the vane, angled back like a real feather
+        for sy, at in ((1, 0.3), (-1, 0.5)):
+            xs = x0 + L * at
+            shape = shape - poly([(xs, sy * w * 0.6), (xs + 2.2, sy * w * 0.6), (xs - w * 0.25, sy * w * 0.3)])
+    return shape
+
+
+def _link_pattern(theme, outline, x0, x1, w, rho):
+    """The raised pattern on top of a link (from its back x0 to its front x1), kept inside its rounded top edge."""
+    inside = outline.offset(-1.4, ROUND)
+    b = outline.bounds()
+    xa, xb = b[0], b[2]
+    L = xb - xa
+    if theme == "leaves":                                    # a midrib down the middle, and veins angled back to the tip
+        lines = [_strip([(xa, 0.0), (xb, 0.0)], 2.0)]
+        for k in range(4):
+            xm = xa + L * (0.3 + 0.19 * k)
+            for sy in (1, -1):
+                lines.append(_strip([(xm, 0.0), (xm - w * 0.28, sy * w * 0.42)], 1.4))
+        return union(*lines) ^ inside
+    if theme == "feathers":                                  # the shaft, and fine barbs swept back
+        lines = [_strip([(xa, 0.0), (xb, 0.0)], 1.8)]
+        xm = xa + 2.0
+        while xm < xb + w * 0.5:
+            for sy in (1, -1):
+                lines.append(_strip([(xm, 0.0), (xm - w * 0.45, sy * w * 0.6)], 1.0))
+            xm += 2.6
+        return union(*lines) ^ inside
+    if theme == "scales":                                    # rows of little scales, each overlapping the one behind it
+        rs = float(np.clip(w / 6.5, 2.6, 4.2))
+        rows, x, k = [], xb + rs, 0
+        while x > xa - rs:
+            ys = np.arange(-w / 2 - 2 * rs, w / 2 + 2 * rs, 1.9 * rs) + (0.95 * rs if k % 2 else 0.0)
+            rows.append(union(*[CS.circle(rs, 40).translate((x, float(y))) for y in ys]))
+            x -= 1.15 * rs
+            k += 1
+        shown = [rows[0]] + [rows[i] - rows[i - 1] for i in range(1, len(rows))]          # the row in front sits on top
+        bits = union(*[q.offset(-0.4, ROUND) for sh in shown for q in sh.decompose()])
+        return bits ^ inside.offset(-0.2, ROUND)
+    if theme == "bands":                                     # one band swept across the pebble at 25 degrees, in its own colour
+        xm, k = (xa + xb) / 2 - L * 0.06, math.tan(math.radians(25))
+        ys = np.linspace(-w, w, 33)
+        wave = lambda y: k * y + 0.8 * math.sin(y / w * math.pi * 2.0)  # noqa: E731
+        return poly([(xm + 1.8 + wave(y), y) for y in ys] + [(xm - 1.8 + wave(y), y) for y in ys[::-1]]) ^ inside
+    if theme == "bones":                                     # a ridge down the middle (the spine's knobbly top)
+        return makers.oval(max(rho * 1.3, 4.0), 3.4).translate((x0, 0)) ^ inside
+    return CS()
+
+
+def _model_head(s, folder, Wh):
+    """Your own head model, laid flat and sized to the creature, its back shaved flat on the bed, nose to the right."""
+    from . import finishing, models, repair
+    solid = models.load(s["head_model"], folder)
+    if s["head_pose"] == "face_up":                      # standing up facing the front: lay it on its back, the top of the head forward
+        solid = solid.rotate((-90, 0, 0)).rotate((0, 0, -90))
+    elif s["head_pose"] == "flat_left":
+        solid = solid.rotate((0, 0, 180))
+    b = solid.bounding_box()
+    k = Wh / max(b[4] - b[1], 1e-6)
+    solid = solid.scale((k, k, k))
+    b = solid.bounding_box()
+    solid = solid.translate((-b[0], -(b[1] + b[4]) / 2, -b[2]))
+    shave, _, _ = repair.feet_shave(solid, 0.0)
+    return finishing.floored(solid, float(np.clip(shave, 0.6, (b[5] - b[2]) * 0.3)))
+
+
+def themed_layout(s):
+    """Where every link goes: the joint's sizes, the pins along x, each link's width and round end. A dict."""
+    kind, T = s["creature"], float(s["thick"])
+    g = hinge_gap()
+    d = link_joint(T, g)
+    R, gap = d["hood_r"], LINK_GAP
+    eh = d["eye_r"] + g                                      # the hood's round room round the pin
+    W = s["width"] * {"fish": 1.7, "dragon": 1.15, "caterpillar": 1.0, "snake": 1.0}[kind]
+    segs = int(s["segments"])
+    head_len = W * (1.5 if (kind == "fish" or s["head"] == "model") else 1.2)
+    pitch = (float(s["length"]) - head_len - R) / (segs + 1.15)
+    p_min = R + gap + eh + 1.2                               # a round end, the seam and the hood behind it, in every link
+    longer = pitch < p_min
+    pitch = max(pitch, p_min)
+    if kind == "caterpillar":
+        sizes = [1.0] * segs
+    elif kind == "fish":
+        sizes = [max(0.35, 1.0 - 0.55 * (i / max(segs - 1, 1)) ** 1.2) for i in range(segs)][::-1]
+    else:
+        sizes = [max(0.32, 1.0 - 0.68 * (i / max(segs - 1, 1))) for i in range(segs)][::-1]
+    w_min = 2 * R + 5.0
+    widths = [max(W * 0.8, w_min)] + [max(W * k, w_min) for k in sizes]       # the tail's tip, then each body link
+    biggest = pitch - gap - eh - 1.2                         # the round end may not reach the hood of the link behind
+    if s["links"] in ("leaves", "bands"):                    # round leaves and pebbles: no wider than their round end allows
+        widths = [min(w, 2 * max(R, biggest) + 1.0) for w in widths]
+    rhos = [0.0] + [float(np.clip(w / 2, R, max(R, biggest))) for w in widths[1:]]
+    rho_head = float(np.clip(W * 0.45, R, max(R, biggest)))
+    pins = [pitch * 1.15 + rhos[1] + j * pitch for j in range(segs + 1)]     # pin j joins link j to link j + 1
+    return dict(d=d, g=g, R=R, gap=gap, W=W, segs=segs, head_len=head_len, pitch=pitch, longer=longer, widths=widths,
+                rhos=rhos + [rho_head], pins=pins, w_min=w_min, T=T)
+
+
+def themed_creature(s, folder=None):
+    """The flexi creature built from themed links (see above). Returns a Made."""
     made = Made()
+    kind, theme = s["creature"], s["links"]
+    lay = themed_layout(s)
+    d, g, gap, W, segs, T = lay["d"], lay["g"], lay["gap"], lay["W"], lay["segs"], lay["T"]
+    pins, rhos, widths = lay["pins"], lay["rhos"], lay["widths"]
+    fronts = [rhos[j + 1] * 0.55 for j in range(segs + 1)]   # how far a link's front reaches past its pin, round the next one
+    outlines = [_link_outline(theme, 0.0, pins[0] + fronts[0], widths[0], 0.0, tip=True)]
+    starts = [0.0]
+    for i in range(1, segs + 1):
+        outlines.append(_link_outline(theme, pins[i - 1], pins[i] + fronts[i], widths[i], rhos[i]))
+        starts.append(pins[i - 1])
+    # the head: its back is a round end on the last pin, like every link
+    P, rh = (pins[-1], 0.0), rhos[-1]
+    end = CS.circle(rh, 96).translate(P)
+    neck = CS.batch_hull([end, CS.circle(rh * 0.9, 64).translate((P[0] + rh * 0.8, 0))])
+    behind = CS.square((600.0, 600.0)).translate((P[0] - 600.0, -300.0)) - end      # where the link behind it lives
+    head_solid, eyes, tab = None, None, None
+    if s["head"] == "model":
+        try:
+            hm = _model_head(s, folder, max(W * 1.35, 2 * rh + 6)).translate((P[0] - rh * 0.3, 0, 0))
+        except Exception as e:                               # noqa: BLE001 - a model that can't be used is said plainly
+            made.warnings.append(str(e))
+            return made
+        head_solid = hm - extrude(behind, 500, -1)
+        head_out = union(head_solid.project(), neck)
+        made.notes.append("Your head model is laid flat on its back, sized to the body and joined on with the same joint. "
+                          "Your model file isn't changed.")
+    else:
+        hs = _head_shape(kind, W, lay["head_len"])
+        hb = hs.bounds()
+        hs = hs.translate((P[0] - rh * 0.4 - hb[0], 0))
+        head_out = union(hs - behind, neck)
+        eyes = _eyes(kind, hs, W)
+    if s["keyring"]:
+        tab, hole = _key_loop(head_solid.slice(0.3) if head_solid is not None else head_out)
+        tab = tab - hole
+        if head_solid is None:
+            head_out = union(head_out, tab) - hole
+    outlines.append(head_out)
+    # each link makes way for the one in front of it at every angle the joint turns to (its round end needs nothing)
+    most = d["swing"] + SWEEP_MORE
+    turns = np.linspace(-most, most, int(math.ceil(2 * most / 2.0)) + 1)
+    for j in range(segs + 1):
+        P = (pins[j], 0.0)
+        sweep = union(*[_turn(outlines[j + 1], P, float(t)) for t in turns]).offset(gap, ROUND)
+        o = (outlines[j] - sweep).offset(-0.5, ROUND).offset(0.5, ROUND)
+        outlines[j] = max(o.decompose(), key=lambda q: q.area())
+    # the solids: soft rounded tops and the pattern on top
+    solids, extras = [], []
+    for i, o in enumerate(outlines[:-1]):
+        sol = makers.soft_extrude(o, T)
+        pat = _link_pattern(theme, o, starts[i], pins[i], widths[i], rhos[i])
+        if not pat.is_empty():
+            if theme == "bands":
+                pat = max(pat.decompose(), key=lambda q: q.area())
+                extras.append((i, makers.soft_extrude(pat, RELIEF, T, soft=0.4)))
+            else:
+                sol = sol + makers.soft_extrude(pat, RELIEF + 0.01, T - 0.01, soft=0.4)
+        solids.append(sol)
+    if head_solid is not None:
+        head = head_solid + makers.soft_extrude(neck, T)
+        if tab is not None:
+            head = head + extrude(tab, min(T, 5.0))
+    else:
+        head = makers.soft_extrude(head_out, T)
+    solids.append(head)
+    # the joints: every tongue first, then every hood (so a tongue never fills the hood of the joint behind it)
+    from . import flexi
+    cuts = []
+    for j in range(segs + 1):
+        cut = link_cutters(d, rhos[j + 1], T)
+        mat = flexi._local(np.array([pins[j], 0.0, 0.0]), np.array([-1.0, 0.0, 0.0]))
+        cuts.append((cut, mat))
+        shadow = extrude(union(outlines[j], CS.circle(rhos[j + 1] + gap + 0.05, 96).translate((pins[j], 0))), T + 2, -1)
+        solids[j] = solids[j] + (cut["tongue"].transform(mat) ^ shadow)
+    for j, (cut, mat) in enumerate(cuts):
+        solids[j + 1] = solids[j + 1] - cut["hood"].transform(mat) + cut["pin"].transform(mat)
+    if eyes is not None:                                     # the eyes are set into the head in another colour
+        solids[-1] = solids[-1] - extrude(eyes, 0.8, T - 0.8)
+    names = ["tail"] + [f"segment {i}" for i in range(1, segs + 1)] + ["head"]
+    for i, sol in enumerate(solids):
+        slot = s["slot"] if (i % 2 == 0 or not s["stripes"]) else s["slot2"]
+        made.add(slot, sol, names[i])
+    for i, band in extras:
+        made.add(s["band_slot"], band, f"band on {names[i]}")
+    if eyes is not None:
+        made.add(s["eye_slot"], extrude(eyes, 0.8, T - 0.8), "eyes")
+    total = max(sol.bounding_box()[3] for sol in solids) - min(sol.bounding_box()[0] for sol in solids)
+    made.notes.append(f"{len(solids)} {LINKS[theme].split(' (')[0].lower()} links that print already joined, lying flat, with no "
+                      f"supports: each one's round back end sits in a curved notch in the one behind and turns on a pin under a "
+                      f"little roof ({g:.2f} mm gap; it bends about {d['swing']:.0f} degrees at every link). When it's cool, "
+                      "wiggle each link to free it.")
+    if lay["longer"]:
+        made.notes.append(f"Each link needs room for its joint, so it came out {total:.0f} mm long. For a shorter one, use fewer body pieces.")
+    if theme in ("leaves", "bands") and max(lay["widths"]) < lay["W"] * 0.85:
+        made.notes.append("Round links get fatter with fewer body pieces: try 6 for plump round leaves or pebbles.")
+    if s["width"] * {"fish": 1.7, "dragon": 1.15}.get(kind, 1.0) < lay["w_min"] - 0.1:
+        made.notes.append(f"The links are at least {lay['w_min']:.0f} mm wide so the joint fits inside them.")
+    if theme == "bands":
+        made.notes.append("The wavy band on each link is its own colour: change filament for the top layers, or print it all in one colour.")
+    if s["keyring"]:
+        made.notes.append("The loop at the nose takes a split keyring (5.5 mm hole).")
+    made.view = "top"
+    return made
+
+
+def flexi_creature(s, output, folder=None, bed=None):
+    made = Made()
+    if s.get("from") == "model":                             # your own critter from a picture: Articulator adds the joints
+        from . import finishing
+        try:
+            pieces, notes = finishing.flexi_from_model(s["model"], folder, float(s["length"]), int(s["joints"]))
+        except Exception as e:                               # noqa: BLE001 - a model that can't be used is said plainly
+            made.warnings.append(str(e))
+            return made
+        for k, p in enumerate(pieces):
+            made.add(s["slot2"] if (s["stripes"] and k % 2) else s["slot"], p, f"piece {k + 1}")
+        made.notes += notes
+        made.notes.append("Your model file isn't changed. The flexi joints are the same as in Make my model move.")
+        made.view = "top"
+        return made
+    if s.get("links", "plain") != "plain":
+        return themed_creature(s, folder)
     g = hinge_gap()
     T = s["thick"]
     pieces, extras, eyes = creature_parts(s["creature"], s["length"], s["width"], int(s["segments"]))
+    if s.get("keyring"):
+        tab, hole = _key_loop(pieces[-1])
+        pieces[-1] = union(pieces[-1], tab) - hole
     solids, joints = pin_joined(pieces, T, g)
     clear = union(*joints)
     for k, piece_index_and_shape in enumerate(extras):
@@ -182,6 +512,8 @@ def flexi_creature(s, output):
     made.add(s["eye_slot"], extrude(eyes, 0.8, T - 0.8), "eyes")
     made.notes.append(f"{len(solids)} pieces joined by pins that print already in place ({g:.2f} mm gap). When it's cool, "
                       "wiggle each joint to free it.")
+    if s.get("keyring"):
+        made.notes.append("The loop at the nose takes a split keyring (5.5 mm hole).")
     return made
 
 
@@ -506,12 +838,32 @@ TEMPLATES = {
                    TEXT("Potions", label="Words on the front (optional)"), FONT("Fredoka Bold"),
                    SLOT("slot", "Rack colour", 3), SLOT("text_slot", "Words colour", 1)]},
     "flexi_creature": {
-        "title": "Flexi creature", "group": GAMES, "outputs": ["3d"], "build": flexi_creature,
-        "about": "A snake, fish, dragon or caterpillar that wiggles: its body pieces are joined by pins that print already in place.",
-        "fields": [CHOICE("creature", "Creature", "snake", CREATURES), MM("length", "Length", 180, 80, 400), MM("width", "Width", 26, 14, 60),
-                   F("segments", "Body pieces", "number", 9, min=3, max=24, step=1), MM("thick", "Thickness", 6, 4, 12, step=0.5),
+        "title": "Flexi creature", "group": GAMES, "outputs": ["3d"], "build": flexi_creature, "needs_folder": True,
+        "picture_style": __import__("app.chatgpt", fromlist=["STYLES"]).STYLES["flexi_critter"],
+        "about": "A snake, fish, dragon or caterpillar that wiggles: its body pieces are joined by pins that print already in place. "
+                 "Pick a link shape (scales, leaves, stripes, feathers or bones), your own head model and a keychain loop. "
+                 "Or bring your own critter from a picture and Articulator adds the flexi joints.",
+        "fields": [CHOICE("from", "Made from", "shapes", {"shapes": "Articulator's own shapes",
+                                                           "model": "Your model (ChatGPT draws it, Tripo or Meshy makes it)"}),
+                   when(F("picture", "A picture of your critter (ChatGPT draws it; Tripo or Meshy makes the model)", "picture",
+                          "sample:bear", subject="a smiling green dragon with little round spikes"), **{"from": ["model"]}),
+                   when(F("model", "Your critter (your model, lying flat)", "model", "sample:lizard"), **{"from": ["model"]}),
+                   when(F("joints", "Flexi joints", "number", 3, min=1, max=10, step=1), **{"from": ["model"]}),
+                   when(CHOICE("creature", "Creature", "snake", CREATURES), **{"from": ["shapes"]}),
+                   MM("length", "Length", 180, 80, 400),
+                   when(MM("width", "Width", 26, 14, 60), **{"from": ["shapes"]}),
+                   when(F("segments", "Body pieces", "number", 9, min=3, max=24, step=1), **{"from": ["shapes"]}),
+                   when(MM("thick", "Thickness", 6, 4, 12, step=0.5), **{"from": ["shapes"]}),
+                   when(CHOICE("links", "Link shape", "plain", LINKS), **{"from": ["shapes"]}),
+                   when(CHOICE("head", "Head", "shapes", HEADS), **{"from": ["shapes"], "links": [k for k in LINKS if k != "plain"]}),
+                   when(F("head_model", "Your head model", "model", "sample:bear"),
+                        **{"from": ["shapes"], "links": [k for k in LINKS if k != "plain"], "head": ["model"]}),
+                   when(CHOICE("head_pose", "How your head model stands", "face_up", HEAD_POSES),
+                        **{"from": ["shapes"], "links": [k for k in LINKS if k != "plain"], "head": ["model"]}),
+                   when(CHECK("keyring", "Keychain loop on the nose", False), **{"from": ["shapes"]}),
                    CHECK("stripes", "Stripes (every other piece in a second colour)", True),
-                   SLOT("slot", "Colour", 4), SLOT("slot2", "Stripe colour", 3), SLOT("eye_slot", "Eye colour", 2)]},
+                   SLOT("slot", "Colour", 4), SLOT("slot2", "Stripe colour", 3), SLOT("eye_slot", "Eye colour", 2),
+                   when(SLOT("band_slot", "Band colour", 1), **{"from": ["shapes"], "links": ["bands"]})]},
     "trinket_dish": {
         "title": "Trinket dish", "group": GIFTS, "outputs": ["3d"], "build": trinket_dish,
         "about": "A little dish in a shape with a soft rounded inside and a name in the middle: for rings, keys or treasures.",

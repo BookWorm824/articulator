@@ -191,19 +191,30 @@ def apply(solid: manifold3d.Manifold, verts, faces, joints, calibration, materia
     body = Body(verts, faces)
     pieces = [solid]
     infos, shapes = [], {}
+    joints = _expand_belts(body, joints)
     centres = [np.asarray(j["at"], dtype=float) for j in joints]
     for n, j in enumerate(joints, 1):
         progress(f"Building joint {n} of {len(joints)}…")
         info = {"id": j["id"], "type": j["type"], "ok": False, "notes": [], "line": j.get("line"),
-                "auto": bool(j.get("auto")), "number": j.get("number")}
+                "auto": bool(j.get("auto")), "number": j.get("number"), "label": j.get("label")}
         infos.append(info)
+        if j.get("belt"):
+            info["belt"] = j["belt"]
+        if j.get("_belt_note"):
+            info["notes"].append(j["_belt_note"])
+        if j.get("_fail"):
+            info["notes"].append(j["_fail"])
+            continue
+        if j["type"] in ("spring", "bobble"):               # one piece that bends: a springy middle, or a wobbly head
+            _one_piece_joint(j, info, solid, body, pieces, calibration.get("ball", known["ball"].DEFAULTS["clearance"]), material)
+            continue
         if j["type"] == "flexi":                            # the pin-in-a-hood joint for flat critters
             _flexi_joint(j, info, solid, body, pieces, centres, n, calibration.get("ball", known["ball"].DEFAULTS["clearance"]), material)
             continue
         if j["type"] == "hinge":                            # a knee or elbow: bends one way, with a stop
             _hinge_joint(j, info, body, pieces, calibration.get("ball", known["ball"].DEFAULTS["clearance"]), material)
             continue
-        mech = known.get(j["type"])
+        mech = known.get({"dome": "ball", "belt": "snap" if j.get("_snap") else "ball"}.get(j["type"], j["type"]))
         if mech is None:
             info["notes"].append(f"The joint type '{j['type']}' isn't built yet.")
             continue
@@ -238,8 +249,14 @@ def apply(solid: manifold3d.Manifold, verts, faces, joints, calibration, materia
         if material == "PETG":
             clearance += PETG_EXTRA
         auto_d = max(MIN_BALL_MM, round(0.5 * narrowest, 1))        # about half the narrowest width, never under 4 mm
+        if j["type"] == "dome":                                     # the dome flexi: the biggest ball the body allows
+            from . import morejoints
+            auto_d = max(MIN_BALL_MM, morejoints.dome_ball(narrowest, clearance, MIN_WALL_MM))
         others = [float(np.linalg.norm(c - centres[n - 1])) for i, c in enumerate(centres) if i != n - 1]
         nearest = min(others) if others else np.inf
+        if j["type"] == "belt":                                     # the balls sit in the chest and hips, not in the belt
+            nearest = np.inf
+            auto_d = max(MIN_BALL_MM, round(0.35 * narrowest, 1))
         if not j.get("d") and nearest - ROOM_MM < auto_d:           # a short segment can't hold a big ball
             auto_d = max(MIN_BALL_MM, round(nearest - ROOM_MM, 1))
             if nearest - ROOM_MM < MIN_BALL_MM:
@@ -247,7 +264,7 @@ def apply(solid: manifold3d.Manifold, verts, faces, joints, calibration, materia
                                      "proper walls - use fewer joints or move one.")
             else:
                 info["notes"].append(f"The ball is kept to {auto_d:g} mm so it fits in the short segment (the next joint is {nearest:.0f} mm away).")
-        snap = j["type"] == "snap"
+        snap = j["type"] == "snap" or (j["type"] == "belt" and bool(j.get("_snap")))
         extra_params = {}
         if snap and clearance <= 0.05 + (PETG_EXTRA if material == "PETG" else 0.0):
             info["notes"].append("Tight fit: there is no air round the ball, so the springy socket grips it and the joint holds a pose. "
@@ -296,6 +313,23 @@ def apply(solid: manifold3d.Manifold, verts, faces, joints, calibration, materia
                     extra = [p for p in parts if p is not a and p is not b]
                     break
                 params["cut_radius"] *= 1.4                # the cut didn't go all the way through: widen it
+            if cut_a is not None and any(p.volume() >= 2.0 for p in extra):
+                # the cut reaches out and slices off a hand, horn or tail nearby: shrink its reach until it doesn't
+                for shrink in (r_max * 1.05 + 0.8, r_max + 0.4):
+                    if shrink >= params["cut_radius"]:
+                        continue
+                    trial = mech.build(**dict(params, cut_radius=shrink))
+                    slab = cad.to_manifold(trial.gap_cutter, (frame(axis), at))
+                    parts = (pieces[which] - slab).decompose()
+                    a = next((p for p in parts if _holds(p, at - axis * half)), None)
+                    b = next((p for p in parts if _holds(p, at + axis * half)), None)
+                    more = [p for p in parts if p is not a and p is not b]
+                    if a is not None and b is not None and a is not b and \
+                            sum(p.volume() >= 2.0 for p in more) < sum(p.volume() >= 2.0 for p in extra):
+                        cut_a, cut_b, extra, joint, params["cut_radius"] = a, b, more, trial, shrink
+                        info["notes"].append("The cut was kept close to the body here, so it doesn't slice off anything nearby.")
+                        if not any(p.volume() >= 2.0 for p in more):
+                            break
         except ValueError as e:
             info["notes"].append(str(e))
             continue
@@ -304,10 +338,24 @@ def apply(solid: manifold3d.Manifold, verts, faces, joints, calibration, materia
                                  "like the middle of a neck, leg or tail.")
             continue
 
-        # the socket goes in the bigger piece (more room for walls) unless the recipe says flip
-        if (cut_b.volume() > cut_a.volume()) != bool(j.get("flip")):
+        # the socket goes in the bigger piece (more room for walls) unless the recipe says flip;
+        # a belt's sockets go in the chest and the hips, so the belt carries both balls
+        if j.get("_socket_at") is not None:
+            want_b = float((np.asarray(j["_socket_at"], dtype=float) - at) @ axis) > 0
+        else:
+            want_b = cut_b.volume() > cut_a.volume()
+        if want_b != bool(j.get("flip")):
             axis = -axis
             cut_a, cut_b = cut_b, cut_a
+            # the cut's two faces differ (the socket side stays flat round the mouth, the ball side leans from the neck):
+            # cut again the right way round, or the socket would get the leaning face and a thinner lip
+            slab = cad.to_manifold(joint.gap_cutter, (frame(axis), at))
+            parts = (pieces[which] - slab).decompose()
+            a2 = next((p for p in parts if _holds(p, at - axis * half)), None)
+            b2 = next((p for p in parts if _holds(p, at + axis * half)), None)
+            if a2 is not None and b2 is not None and a2 is not b2:
+                cut_a, cut_b = a2, b2
+                extra = [p for p in parts if p is not a2 and p is not b2]
         place = (frame(axis), at)
         dims = joint.dims
         socket_piece = cut_a - cad.to_manifold(joint.socket_cutter, place)
@@ -365,7 +413,9 @@ def apply(solid: manifold3d.Manifold, verts, faces, joints, calibration, materia
         if crumbs:
             info["notes"].append("A few tiny crumbs left by the cut were thrown away.")
 
-        shapes[j["id"]] = joint
+        shapes[j.get("_shape_id", j["id"])] = joint
+        if j.get("_shape_id"):
+            info["shape_id"] = j["_shape_id"]
         side = min((frame(axis)[:, 0], frame(axis)[:, 1]), key=lambda v: abs(float(v[2])))     # (sideways: a pointed roof is above)
         info["_probe"] = (socket_centre, socket_centre + side * (dims["socket_d"] / 2 + min(0.6, dims.get("cup_wall", 1.2) / 2)))
         info.update({
@@ -565,8 +615,10 @@ def _flexi_joint(j, info, solid, body, pieces, centres, n, usual, material):
         return
     swing = flexi.DEFAULT_SWING if j.get("swing") is None else float(j["swing"])
     try:
+        closed = j.get("belly") == "closed"
         back, front, f, notes = flexi.build(pieces[which], body, at, axis, clearance, gap=float(j.get("gap") or 0.8), swing=swing,
-                                            pin_d=j.get("d"), bed=float(solid.bounding_box()[2]), flip=bool(j.get("flip")))
+                                            pin_d=j.get("d"), bed=float(solid.bounding_box()[2]), flip=bool(j.get("flip")),
+                                            floor=flexi.FLOOR_MM if closed else 0.0)
     except ValueError as e:
         info["notes"].append(str(e))
         return
@@ -606,6 +658,7 @@ def _flexi_joint(j, info, solid, body, pieces, centres, n, usual, material):
         "body_width": round(f["width"], 1), "body_height": round(f["height"], 1), "flip": bool(j.get("flip")), "pointed_roof": False,
         "pin_d": round(2 * f["pin_r"], 2), "tongue": round(f["tongue"], 2), "roof": round(float(f["roof"]), 2),
         "roof_span": round(f["roof_span"], 1), "hood_r": round(f["hood_r"], 2), "air": round(f["clearance"], 3),
+        "belly": "closed" if f.get("floor") else "open",
         "socket_volume": round(back.volume() / 1000, 2), "ball_volume": round(front.volume() / 1000, 2),
     })
 
@@ -636,6 +689,154 @@ def _pointed_roof(body, centre, axis, dims, piece=None):
     if piece is not None and (cone - piece).volume() > 0.05:
         return None                                           # it would break through the skin: leave the roof round
     return cone
+
+
+def _expand_belts(body, joints):
+    """A belt joint is built as two ball joints, at the top and bottom edges of the belt, whose sockets are in the chest
+    and the hips: the belt becomes its own short piece carrying both balls. Both keep the belt's id (so its card and its
+    recipe line still work), with "belt": "top" or "bottom"."""
+    from . import morejoints
+    out = []
+    for j in joints:
+        if j.get("type") != "belt":
+            out.append(j)
+            continue
+        at = np.asarray(j["at"], dtype=float)
+        try:
+            if j.get("axis") is None:
+                found = _locate_from_inside(body, at)
+                at, axis = found["at"], found["axis"]
+                # the belt itself fools the smallest-slice search (a wide band tips it): a figure stands up or lies down,
+                # so the cut goes square to the nearest of up, front-to-back or side-to-side
+                main = int(np.argmax(np.abs(axis)))
+                if abs(axis[main]) > math.cos(math.radians(40.0)):
+                    axis = np.eye(3)[main]
+            else:
+                axis = np.asarray(j["axis"], dtype=float)
+                axis = axis / np.linalg.norm(axis)
+            dist, _ = slice_radii(body, at, axis)
+            if not np.isfinite(dist).all():
+                raise ValueError("I couldn't measure the body at this joint, so I skipped it.")
+            b, t, found_it = morejoints.belt_band(body, at, axis, 2 * float(np.median(dist)))
+        except ValueError as e:
+            out.append({**j, "_fail": str(e)})
+            continue
+        note = (f"I found the belt: a band {t - b:.0f} mm tall." if found_it else
+                f"I didn't find a belt edge here, so I made a band {t - b:.0f} mm tall round the click. Move it onto the belt if there is one.")
+        if not j.get("_snap") and abs(float(axis[2])) > 0.7:
+            note += (" The figure stands up, so the belt's cuts are level and, printed in one go, the part above each one would sag. "
+                     "For a standing figure choose 'Snap-together parts' under How it prints.")
+        for edge, off, beyond in (("top", t, t + 6.0), ("bottom", b, b - 6.0)):
+            out.append({**j, "type": "belt", "belt": edge, "at": [float(x) for x in at + axis * off], "axis": [float(x) for x in axis],
+                        "_socket_at": [float(x) for x in at + axis * beyond], "_shape_id": f"{j['id']}_{edge}",
+                        "_belt_note": note if edge == "top" else None})
+    return out
+
+
+def _one_piece_joint(j, info, solid, body, pieces, usual, material):
+    """A spring (a springy zig-zag middle) or a bobble head (a head on a thin post). Both stay one piece."""
+    from . import morejoints
+    at = np.asarray(j["at"], dtype=float)
+    if not body.inside(at):
+        info["notes"].append("This joint's position is not inside the model, so I skipped it. Delete it and click the model to place it again.")
+        return
+    try:
+        if j.get("axis") is None:
+            found = _locate_from_inside(body, at)
+            at, axis = found["at"], found["axis"]
+        else:
+            axis = np.asarray(j["axis"], dtype=float)
+            axis = axis / np.linalg.norm(axis)
+    except ValueError as e:
+        info["notes"].append(str(e))
+        return
+    clearance = usual if j.get("clearance") is None else float(j["clearance"])
+    if material == "PETG":
+        clearance += PETG_EXTRA
+    which = next((i for i, p in enumerate(pieces) if _holds(p, at)), None)
+    if which is None:
+        info["notes"].append("This joint lands in a gap made by another joint. Move it further away.")
+        return
+    try:
+        if j["type"] == "spring":
+            out, f, notes = morejoints.spring(pieces[which], body, at, axis, clearance, beam=j.get("d"),
+                                              bed=float(solid.bounding_box()[2]))
+        else:
+            out, f, notes = morejoints.bobble(pieces[which], body, at, axis, clearance, gap=j.get("gap"), post_d=j.get("d"),
+                                              flip=bool(j.get("flip")))
+    except ValueError as e:
+        info["notes"].append(str(e))
+        return
+    if not repair.manifold_ok(out):
+        info["notes"].append("The joint could not be built cleanly at this spot. Try a slightly different position.")
+        return
+    pieces[which] = out
+    info["notes"] += notes
+    a = f["axis"]
+    info.update({"ok": True, "snap": False, "at": [round(float(x), 2) for x in at], "axis": [round(float(x), 4) for x in a],
+                 "centre": [round(float(x), 3) for x in f["centre"]], "clearance": round(float(clearance), 3),
+                 "ball_auto": not j.get("d"), "flip": bool(j.get("flip")), "pointed_roof": False, "lip": 0.0,
+                 "squeeze": 0.0, "stretch": 0.0, "groove": False, "swing": 0.0, "gap": 0.0, "wall": 0.0,
+                 "ball_d": 0.0, "socket_d": 0.0, "mouth_d": 0.0, "neck_d": 0.0})
+    if j["type"] == "spring":
+        info.update({"slots": f["slots"], "beam": round(f["beam"], 2), "slot": round(f["slot"], 2), "span": round(f["span"], 1),
+                     "body_width": round(f["width"], 1), "body_height": round(f["height"], 1), "swing": round(f["bend"], 0),
+                     "ball_d": round(f["beam"], 2), "air": round(f["slot"], 2)})
+    else:
+        info.update({"post_d": round(f["post_d"], 2), "post_len": round(f["post_len"], 1), "gap": round(f["gap"], 2),
+                     "swing": round(f["wobble"], 0), "body_width": round(f["width"], 1), "ball_d": round(f["post_d"], 2),
+                     "air": round(f["gap"], 2)})
+
+
+TOUCH_SHARE = 0.6        # the touch test: parts closer than this share of the joint's air gap may print fused
+TOUCH_SAMPLES = 2500
+
+
+def touch_test(pieces, infos):
+    """The "touch test" (from the training videos: make one half see-through and look for grey where parts touch): round
+    each print-in-place joint, find spots where its two moving parts come closer than most of the joint's air gap, so they
+    could print fused. Adds "touch" (up to 40 points, mm) and a plain warning to each joint that has any."""
+    import trimesh
+    meshes = {}
+
+    def mesh(i):
+        if i not in meshes:
+            v, f = repair.from_manifold(pieces[i])
+            meshes[i] = trimesh.Trimesh(v, f, process=False)
+        return meshes[i]
+    for info in infos:
+        a, b = info.get("pieces") or (None, None)
+        if not info.get("ok") or info.get("snap") or a is None or b is None:
+            continue
+        air = float(info.get("air") or info.get("clearance") or 0.15)
+        near_mm = max(0.08, TOUCH_SHARE * air)
+        centre = np.asarray(info.get("centre") or info.get("at"), dtype=float)
+        reach = max(6.0, 0.75 * float(info.get("body_width") or 10.0) + 4.0)
+        ma = mesh(a)
+        keep = np.linalg.norm(ma.triangles_center - centre, axis=1) < reach
+        if not keep.any():
+            continue
+        if pieces[a].min_gap(pieces[b], near_mm + 0.01) >= near_mm:
+            continue                                          # the exact nearest distance is fine: nothing to show
+        crop = ma.submesh([np.nonzero(keep)[0]], append=True)
+        pts, _ = trimesh.sample.sample_surface(crop, TOUCH_SAMPLES, seed=1)
+        mb = mesh(b)
+        tri = mb.triangles[np.linalg.norm(mb.triangles_center - centre, axis=1) < reach + 2.0]
+        if not len(tri):
+            continue
+        from scipy.spatial import cKDTree
+        k = min(8, len(tri))
+        _, near = cKDTree(tri.mean(axis=1)).query(pts, k=k)  # the few closest triangles of the other part, then exact distances
+        near = near.reshape(len(pts), k)
+        best = np.full(len(pts), np.inf)
+        for c in range(k):
+            q = trimesh.triangles.closest_point(tri[near[:, c]], pts)
+            best = np.minimum(best, np.linalg.norm(q - pts, axis=1))
+        close = pts[best < near_mm]
+        if len(close):
+            info["touch"] = [[round(float(x), 2) for x in p] for p in close[:: max(1, len(close) // 40)][:40]]
+            info["notes"].append(f"Warning: the touch test found spots where the two parts are closer than {near_mm:.2f} mm "
+                                 "(red dots in the picture). They may print fused there: a bigger air gap or moving the joint helps.")
 
 
 def parts(pieces, infos):

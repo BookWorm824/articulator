@@ -131,6 +131,28 @@ def _disk(r):
     return x * x + y * y <= r * r
 
 
+def _open_disk(m, r):
+    """The same as ndi.binary_opening(m, structure=_disk(r)), only quicker: worked out just round the shape (a colour
+    usually covers a small part of the picture), and for a wide disk from distances to the edge instead of stamping it."""
+    m = np.asarray(m, bool)
+    out = np.zeros_like(m)
+    rows, cols = np.any(m, axis=1), np.any(m, axis=0)
+    if not rows.any():
+        return out
+    y0, y1 = np.argmax(rows), len(rows) - np.argmax(rows[::-1])
+    x0, x1 = np.argmax(cols), len(cols) - np.argmax(cols[::-1])
+    pad = r + 1
+    sub = np.pad(m[y0:y1, x0:x1], pad)                 # (outside the picture counts as empty, as it does for ndi)
+    if r >= 4:
+        er = ndi.distance_transform_edt(sub) ** 2 > r * r + 0.5
+        op = ndi.distance_transform_edt(~er) ** 2 <= r * r + 0.5
+    else:
+        op = ndi.binary_opening(sub, structure=_disk(r))
+    op = op[pad:-pad, pad:-pad]
+    out[y0:y1, x0:x1] = op
+    return out
+
+
 def _shape_mask(shape, h, w):
     """A plain shape filling an h x w picture: rectangle, rounded rectangle or circle."""
     y, x = np.mgrid[0:h, 0:w]
@@ -328,7 +350,7 @@ def analyse(path_str, stamp, size_mm, shape, n_colours, target, big, follow=Fals
     if shape == "subject":
         m = Image.fromarray((fg[y0:y1, x0:x1] * 255).astype(np.uint8)).resize((W, H), Image.BILINEAR)
         inside = np.asarray(m) > 127
-        inside = ndi.binary_fill_holes(ndi.binary_opening(inside, structure=_disk(2)))
+        inside = ndi.binary_fill_holes(_open_disk(inside, 2))
     else:
         inside = _shape_mask(shape, H, W)
     inside = np.pad(inside, pad)
@@ -351,7 +373,7 @@ def analyse(path_str, stamp, size_mm, shape, n_colours, target, big, follow=Fals
     core = np.zeros_like(inside)
     for c in range(len(palette)):
         m = L == c
-        wide = ndi.binary_opening(m, structure=_disk(line_r))
+        wide = _open_disk(m, line_r)
         if wide.sum() < 0.5 * m.sum() and m.sum() > 0.03 * inside.sum():
             # mostly lines, and plenty of them: ink. A thick spot where outlines meet is still outline; only ink
             # standing on its own (an eye) stays a solid area
@@ -363,7 +385,7 @@ def analyse(path_str, stamp, size_mm, shape, n_colours, target, big, follow=Fals
                 wide = wide & own[ids]
             core |= wide
         else:
-            core |= ndi.binary_opening(m, structure=_disk(small_r))
+            core |= _open_disk(m, small_r)
     Lc = np.where(core, L, -2)
     Lc[~inside] = -1
     Z, P = L.copy(), L.copy()                      # Z: the colour each spot counts as for cutting; P: the colour shown on top
@@ -597,7 +619,7 @@ def analyse(path_str, stamp, size_mm, shape, n_colours, target, big, follow=Fals
         spur = np.zeros_like(inside)
         for k in ks:
             m = pid == k
-            spur |= m & ~ndi.binary_opening(m, structure=_disk(int(2.5 * PX)))
+            spur |= m & ~_open_disk(m, int(2.5 * PX))
         if not spur.any():
             break
         pid[spur] = -2

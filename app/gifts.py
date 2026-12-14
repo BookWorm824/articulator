@@ -701,12 +701,167 @@ def family_crossword(s, output):
 # ----------------------------------------------------------------------------
 # Family tree ornament: names in rows on a tree, a star on top
 # ----------------------------------------------------------------------------
+def name_rows(lengths, aspect=0.8, height=14.0):
+    """How to share names into rows for a tree made of names. `lengths` are the names' widths (shortest first). Row i
+    takes a growing share (1, 2, 3... parts), so short names sit alone near the top and longer rows lower down; the
+    number of rows is the one whose block of names comes closest to `aspect` (width over height), like a real tree.
+    Returns lists of indexes into `lengths`."""
+    n = len(lengths)
+    best = None
+    for r in range(min(2, n), n + 1):
+        rows, i, total, shares = [], 0, sum(lengths), r * (r + 1) / 2
+        for row in range(r):
+            want, got, cur = total * (row + 1) / shares, 0.0, []
+            while i < n and (not cur or got + lengths[i] / 2 <= want) and n - i > r - row - 1 - (0 if cur else -1) - 1:
+                cur.append(i)
+                got += lengths[i]
+                i += 1
+            if not cur and i < n:
+                cur.append(i)
+                i += 1
+            rows.append(cur)
+        rows = [q for q in rows if q]
+        if i < n:
+            rows[-1].extend(range(i, n))
+        rows.sort(key=lambda q: sum(lengths[j] for j in q) + 8.0 * (len(q) - 1))   # the widest row at the bottom
+        widths = [sum(lengths[j] for j in q) + 8.0 * (len(q) - 1) for q in rows]
+        m = len(rows)
+        bottom = max(widths)
+        tall = 0.0
+        for k, w in enumerate(widths):
+            want = bottom * (0.34 + 0.66 * k / (m - 1)) if m > 1 else bottom
+            tall += height * min(max(want / w, 0.6), 1.7) * 1.16
+        score = abs(math.log((bottom / tall) / aspect))
+        if best is None or score < best[0] - 1e-9:
+            best = (score, rows)
+    return best[1]
+
+
+def names_tree(s, output, names):
+    """The names themselves make the tree: each row is scaled so its ends follow the sides of a tree, a sticker-style
+    outline behind holds every letter, a trunk below (with a year if you like) and a star on top if asked for."""
+    made = Made()
+    L = 10.0
+    shapes = []
+    for nm in sorted(names, key=len):
+        q, _ = text2d.joined(nm, s["script_font"], L, dots="join", bar="never")
+        if not q.is_empty():
+            shapes.append(centred(q))
+    lines = []
+    for row in name_rows([size_of(q)[0] for q in shapes], 0.8, float(np.median([size_of(q)[1] for q in shapes]))) if shapes else []:
+        parts, x = [], 0.0
+        for k, j in enumerate(row):
+            w, _ = size_of(shapes[j])
+            if k:                                             # a little dot between two names on one row
+                parts.append(CS.circle(L * 0.1, 24).translate((x - L * 0.4, 0)))
+            parts.append(shapes[j].translate((x + w / 2, 0)))
+            x += w + L * 0.8
+        lines.append(centred(union(*parts)))
+    if not lines:
+        made.warnings.append("Type the names, one per line.")
+        return made
+    n = len(lines)
+    # each row's width follows the tree's sides; its letters are kept within a sensible range of each other
+    widths = [size_of(ln)[0] for ln in lines]
+    bottom = max(widths)
+    ks = []
+    for i in range(n):
+        want = bottom * (0.34 + 0.66 * i / (n - 1)) if n > 1 else bottom
+        ks.append(min(max(want / widths[i], 0.6), 1.7))
+    for i in range(n - 2, -1, -1):                            # each row at most 87% as wide as the one below it
+        ks[i] = min(ks[i], ks[i + 1] * widths[i + 1] * 0.87 / widths[i])
+    scaled = [ln.scale((k, k)) for ln, k in zip(lines, ks)]
+    heights = [size_of(q)[1] for q in scaled]
+    gap = 0.2 * float(np.median(heights))
+    block, y = [], 0.0
+    for q in scaled:
+        b = q.bounds()
+        block.append(q.translate((0, y - b[3])))              # each row hangs below the one above
+        y -= (b[3] - b[1]) + gap
+    # size the block so the whole tree (star and trunk included) is the height asked for
+    star_on = bool(s["star"])
+    trunk_share, star_share = 0.12, (0.15 if star_on else 0.0)
+    border = 3.0
+    raw_h = -y - gap
+    k = max(0.05, (s["size"] * (1 - trunk_share - star_share) - 2 * border) / raw_h)
+    k = min(k, (s["size"] * 0.95 - 2 * border) / max(size_of(q)[0] for q in block))   # never wider than it is tall
+    rows_cs = [centred_x(q.scale((k, k))) for q in block]
+    rows_cs = [bolder(q, s["weight"]) for q in rows_cs]
+    every = union(*rows_cs)
+    eb = every.bounds()
+    top, bottom_y = eb[3], eb[1]
+    # the outline behind: 3 mm round every letter, inside corners rounded, and a hidden strip down the middle so it is
+    # always one piece
+    spine = CS.square((min(8.0, size_of(every)[0] * 0.2), top - bottom_y)).translate((-min(8.0, size_of(every)[0] * 0.2) / 2, bottom_y))
+    close = 4.0
+    back = union(every, spine).offset(border + close, ROUND, circular_segments=64).offset(-close, ROUND, circular_segments=64)
+    back_b = back.bounds()
+    trunk_h = s["size"] * trunk_share
+    trunk_w = max(size_of(every)[0] * 0.24, 9.0)
+    if str(s.get("trunk_text", "")).strip():                  # room for a year at least 5 mm tall, 1.5 mm in from each side
+        yw, yh = size_of(text2d.text_shape(str(s["trunk_text"]).strip()[:8], s["script_font"], 10.0))
+        trunk_w = max(trunk_w, 5.5 * yw / max(yh, 1e-6) + 3.0)
+        trunk_h = max(trunk_h, 8.0)
+    trunk = rounded_rect(trunk_w, trunk_h + border * 2, min(3.0, trunk_w * 0.2)).translate((0, back_b[1] - trunk_h / 2 + border))
+    shape = union(back, trunk)
+    year = CS()
+    if str(s.get("trunk_text", "")).strip():
+        yt = centred(text2d.text_shape(str(s["trunk_text"]).strip()[:8], s["script_font"], 10.0))
+        if not yt.is_empty():
+            tw, th = size_of(yt)
+            kk = min((trunk_w - 3.0) / tw, (trunk_h - 2.0) / th, 6.0 / th)
+            year = bolder(yt.scale((kk, kk)).translate((0, back_b[1] - trunk_h / 2 + border * 0.2)), s["weight"])
+    st = CS()
+    if star_on:
+        sh = s["size"] * star_share
+        st = star(sh * 1.05, sh, 5, 0.5).translate((0, back_b[3] - border * 0.6 + sh * 0.45))
+        shape = union(shape, st.offset(border * 0.8, ROUND, circular_segments=48))
+    base = makers.with_loop(shape, "top", s["hole_mm"]) if s["hang"] == "loop" else hang(shape, s["hang"], s["hole_mm"])
+    small = min(size_of(q)[1] for q in rows_cs) * 0.7         # (a row's height includes tall and hanging letters)
+    if small < 5.0:
+        made.warnings.append("Some names come out very small (under about 5 mm tall), so they may not print clearly. Make the tree taller, or use fewer names (a keychain suits 3 or 4).")
+    two = s.get("two_colours", True)
+    first = union(*rows_cs[0::2], year)
+    second = union(*rows_cs[1::2]) if two and n > 1 else CS()
+    if not two:
+        first = union(first, *rows_cs[1::2])
+    letters = union(first, second)
+    if output == "3d":
+        top_cs = union(letters, st)
+        made.add(s["outline_slot"], makers.soft_extrude(base, s["base_t"], 0.0, makers.soft_under(base, top_cs)), "base")
+        made.add(s["names_slot"], makers.soft_letters(first, s["letters_t"], s["base_t"]), "letters")
+        if not second.is_empty():
+            made.add(s["name2_slot"], makers.soft_letters(second, s["letters_t"], s["base_t"]), "letters, second colour")
+        if not st.is_empty():
+            made.add(s["gold_slot"], makers.soft_letters(st, s["letters_t"], s["base_t"]), "star")
+        made.notes.append("Print it flat. The names" + (" (two colours, row by row)" if not second.is_empty() else "")
+                          + (" and the star" if star_on else "") + " stand on top: change filament at the layer where they start.")
+    else:
+        made.cut(base)
+        how = s.get("letters", "engrave")
+        cut = union(letters, st)
+        if how == "layer":
+            made.cut(cut.translate((size_of(base)[0] / 2 + size_of(cut)[0] / 2 + 6, 0)))
+            made.notes.append("Two layers: the green tree, and the names cut separately to glue on top.")
+        else:
+            made.cut(cut, "engrave" if how == "engrave" else "score")
+    made.notes.append(f"{len(names)} name{'s' if len(names) != 1 else ''} in {n} row{'s' if n != 1 else ''}.")
+    return made
+
+
+def centred_x(cs):
+    b = cs.bounds()
+    return cs.translate((-(b[0] + b[2]) / 2, 0))
+
+
 def family_tree(s, output):
     made = Made()
     names = [ln.strip() for ln in str(s["text"]).replace("\r", "").replace(",", "\n").split("\n") if ln.strip()][:21]
     if not names:
         made.warnings.append("Type the names, one per line.")
         return made
+    if s["tree"] == "names":
+        return names_tree(s, output, names)
     by_size = sorted(names, key=len)
     rows, i, per = [], 0, 1
     while i < len(by_size):                                   # 1 name on top, then 2, then 3...: the shape of a tree
@@ -1384,7 +1539,7 @@ TEMPLATES = {
                    MM("letter_mm", "Biggest letters", 24, 5, 60), F("curve", "Curve the words (%)", "number", 0, min=-100, max=100, step=5),
                    MM("weight", "Fatten the letters", 0.3, -1, 3, step=0.1), HANG, MM("hole_mm", "Hole size", 4, 2, 10),
                    CHECK("rim", "A raised edge round it", True), MM("rim_w", "Edge width", 2.4, 1, 8), RIM_STYLE,
-                   only(MM("base_t", "Thickness", 3, 1.5, 10), "3d"), only(MM("letters_t", "Letters stand up", 1.2, 0.4, 5), "3d"),
+                   only(MM("base_t", "Thickness", 3, 1.5, 10), "3d"), only(MM("letters_t", "Raised letter height", 1.2, 0.4, 5), "3d"),
                    SLOT("base_slot", "Ornament colour", 2), SLOT("letter_slot", "Letters and edge colour", 1), LASER_LETTERS]},
     "tags": {
         "title": "Gift and pet tags", "group": GROUP, "outputs": ["3d", "laser"], "build": tags,
@@ -1395,7 +1550,7 @@ TEMPLATES = {
                    MM("weight", "Fatten the letters", 0.2, -1, 3, step=0.1),
                    CHOICE("hole", "Hole", "left", {"left": "On the left", "top": "At the top", "loop": "A loop on top", "none": "None"}),
                    MM("hole_mm", "Hole size", 5, 2, 12), CHECK("rim", "A raised edge in the letters' colour", True),
-                   only(MM("base_t", "Thickness", 2.5, 1.2, 8), "3d"), only(MM("letters_t", "Letters stand up", 1, 0.4, 4), "3d"),
+                   only(MM("base_t", "Thickness", 2.5, 1.2, 8), "3d"), only(MM("letters_t", "Raised letter height", 1, 0.4, 4), "3d"),
                    SLOT("base_slot", "Tag colour", 2), SLOT("letter_slot", "Letters colour", 1), LASER_LETTERS]},
     "coaster": {
         "title": "Coaster", "group": GROUP, "outputs": ["3d", "laser"], "build": coaster,
@@ -1417,20 +1572,32 @@ TEMPLATES = {
                    CHOICE("hang", "Hang it by", "none", {"loop": "A loop on top", "hole": "A hole near the top", "none": "Nothing (a sign or a gift)"}),
                    MM("hole_mm", "Hole size", 4, 2, 10),
                    only(MM("base_t", "Back thickness", 2.5, 1.2, 8), "3d"), only(MM("tile_t", "Squares stand up", 1, 0.4, 4), "3d"),
-                   only(MM("letters_t", "Letters stand up", 0.8, 0.4, 3), "3d"),
+                   only(MM("letters_t", "Raised letter height", 0.8, 0.4, 3), "3d"),
                    SLOT("base_slot", "Back colour", 3), SLOT("tile_slot", "Squares colour", 1), SLOT("letter_slot", "Letters colour", 3),
                    SLOT("highlight_slot", "First name colour", 2)]},
     "family_tree": {
         "title": "Family tree ornament", "group": GROUP, "outputs": ["3d", "laser"], "build": family_tree,
         "about": "Everyone's names in rows on an evergreen tree. For all year round, or add a star on top for Christmas.",
-        "fields": [TEXT("Mum\nDad\nAmelia\nOliver\nMax\nNana", label="Names, one per line", lines=True), FONT("Fredoka Bold"),
-                   MM("size", "Tree height", 110, 60, 250), MM("letter_mm", "Biggest letters", 12, 3, 30),
-                   CHOICE("tree", "Tree", "evergreen", {"evergreen": "Full evergreen", "fir": "Fir with drooping boughs", "plain": "Plain, with three tiers"}),
+        "fields": [TEXT("Mum\nDad\nAmelia\nOliver\nMax\nNana", label="Names, one per line", lines=True),
+                   CHOICE("tree", "Tree", "evergreen", {"evergreen": "Full evergreen", "fir": "Fir with drooping boughs", "plain": "Plain, with three tiers",
+                                                        "names": "The names make the tree (an outline behind)"}),
+                   makers.when(FONT("Fredoka Bold"), tree=["evergreen", "fir", "plain"]),
+                   makers.when(F("script_font", "Font", "font", "Pacifico"), tree=["names"]),
+                   MM("size", "Tree height", 110, 45, 250),
+                   makers.when(MM("letter_mm", "Biggest letters", 12, 3, 30), tree=["evergreen", "fir", "plain"]),
+                   makers.when(CHECK("two_colours", "Names in two colours, row by row", True), tree=["names"]),
+                   makers.when(F("trunk_text", "On the trunk (a year, optional)", "text", ""), tree=["names"]),
                    MM("weight", "Fatten the letters", 0.2, -1, 3, step=0.1), CHECK("star", "A star on top (for Christmas)", False),
                    CHOICE("hang", "Hang it by", "loop", {"loop": "A loop on top", "hole": "A hole near the top", "none": "Nothing"}),
                    MM("hole_mm", "Hole size", 4, 2, 10),
-                   only(MM("base_t", "Thickness", 3, 1.5, 10), "3d"), only(MM("letters_t", "Letters stand up", 1, 0.4, 5), "3d"),
-                   SLOT("base_slot", "Tree colour", 5), SLOT("letter_slot", "Names colour", 1), SLOT("star_slot", "Star colour", 4),
+                   only(MM("base_t", "Thickness", 3, 1.5, 10), "3d"), only(MM("letters_t", "Raised letter height", 1, 0.4, 5), "3d"),
+                   makers.when(SLOT("base_slot", "Tree colour", 5), tree=["evergreen", "fir", "plain"]),
+                   makers.when(SLOT("outline_slot", "Outline colour", 8), tree=["names"]),
+                   makers.when(SLOT("letter_slot", "Names colour", 1), tree=["evergreen", "fir", "plain"]),
+                   makers.when(SLOT("names_slot", "Names colour", 4), tree=["names"]),
+                   makers.when(SLOT("name2_slot", "Every other row", 2), tree=["names"]),
+                   makers.when(SLOT("star_slot", "Star colour", 4), tree=["evergreen", "fir", "plain"]),
+                   makers.when(SLOT("gold_slot", "Star colour", 6), tree=["names"]),
                    LASER_LETTERS]},
     "snowflake": {
         "title": "Snowflake maker", "group": GROUP, "outputs": ["3d", "laser"], "build": snowflake_maker,
@@ -1471,7 +1638,7 @@ TEMPLATES = {
                    CHOICE("picture", "Little picture above the name", "none", makers.PICTURES), MM("letter_mm", "Biggest letters", 14, 4, 40),
                    MM("weight", "Fatten the letters", 0.2, -1, 3, step=0.1), CHECK("frame", "A fine line round the edge", True),
                    F("per_row", "Cards in a row (on the bed)", "number", 2, min=1, max=6, step=1),
-                   only(MM("card_t", "Card thickness", 2, 1.2, 5), "3d"), only(MM("letters_t", "Letters stand up", 0.8, 0.4, 3), "3d"),
+                   only(MM("card_t", "Card thickness", 2, 1.2, 5), "3d"), only(MM("letters_t", "Raised letter height", 0.8, 0.4, 3), "3d"),
                    only(MM("material", "Material thickness", 3, 1, 8), "laser"),
                    SLOT("base_slot", "Card colour", 1), SLOT("letter_slot", "Letters colour", 4), SLOT("stand_slot", "Stand colour", 4)]},
     "photo_frame": {
@@ -1530,7 +1697,7 @@ TEMPLATES = {
                    MM("letter_mm", "Letter height", 18, 6, 60), MM("border", "Space round the words", 4, 1, 20),
                    F("curve", "Curve the words (%)", "number", 0, min=-100, max=100, step=5), MM("weight", "Fatten the letters", 0.3, -1, 3, step=0.1),
                    MM("magnet_d", "Magnet width", 10, 3, 40), MM("magnet_t", "Magnet thickness", 2, 0.5, 10),
-                   only(MM("base_t", "Back thickness", 3.5, 2, 12), "3d"), only(MM("letters_t", "Letters stand up", 1.2, 0.4, 5), "3d"),
+                   only(MM("base_t", "Back thickness", 3.5, 2, 12), "3d"), only(MM("letters_t", "Raised letter height", 1.2, 0.4, 5), "3d"),
                    SLOT("base_slot", "Back colour", 2), SLOT("letter_slot", "Letters colour", 1)]},
 }
 

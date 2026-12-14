@@ -51,7 +51,19 @@ def wrap_on_cylinder(flat, radius, z_mid, depth=0.8):
 # ----------------------------------------------------------------------------
 # Phone stand
 # ----------------------------------------------------------------------------
-def phone_stand(s, output):
+PHONE_BACKS = {"plain": "A plain back rest", "picture": "A picture panel behind the phone"}
+PANEL_T = 3.0              # the picture panel's thickness (mm)
+
+
+def _lean(solid, angle_deg):
+    """Stand a flat thing (lying face up, its top towards +y) up so its top leans back by angle_deg and its face looks
+    forwards (towards -y) and a little up."""
+    return solid.rotate((90.0 - angle_deg, 0.0, 0.0))
+
+
+def phone_stand(s, output, folder=None, bed=None):
+    from . import calibrate, puzzle
+    from .marble import teardrop
     made = Made()
     t_phone, angle, W = s["phone_t"], s["angle"], s["width"]
     gap = 1.0                                                    # a phone in a case drops in loosely
@@ -59,25 +71,114 @@ def phone_stand(s, output):
     depth = s["depth"]
     a = math.radians(angle)
     lip_h, base_t = s["lip"], 4.0
+    picture = s.get("back", "plain") == "picture"
+    puck = bool(s.get("puck", False))
+    fit = float(calibrate.current().get("fit", 0.15))
+    # --- the picture panel (made first: it sets how wide the stand is)
+    panel = None
+    if picture:
+        from .pictures import worked_out
+        pa = worked_out(s, folder, made, s["pic_h"], s["colours"])
+        outline, regions = pa["outline"], pa["regions"]
+        if outline.is_empty():
+            made.warnings.append("I couldn't find the picture's outline.")
+            picture = False
+        else:
+            outline = CS.compose([CS([max(outline.to_polygons(), key=lambda q: abs(CS([q]).area()))])])
+            ob = outline.bounds()
+            shift = (-(ob[0] + ob[2]) / 2, -ob[1])
+            outline = outline.translate(shift)
+            regions = [r.translate(shift) for r in regions]
+            pw, ph = ob[2] - ob[0], ob[3] - ob[1]
+            foot = CS.square((pw, min(14.0, ph * 0.2)), True).translate((0, min(14.0, ph * 0.2) / 2)) ^ outline.offset(6.0, ROUND).offset(-6.0, ROUND)
+            panel_cs = (outline + foot.hull()) if not foot.is_empty() else outline
+            W = max(W, pw + 4.0)
+            panel = (panel_cs, outline, regions, pa, ph)
     # the side profile (x front to back, y up): a base, a front lip, and a back rest leaning back at the angle
     back_h = s["back_h"]
-    bx0 = 8 + slot                                               # where the back rest starts, behind the slot
-    pts = [(0, 0), (depth, 0), (depth, base_t), (bx0 + 6 + back_h * math.tan(a), back_h), (bx0 + back_h * math.tan(a), back_h),
+    rest_t = 6.0
+    if puck:
+        need = s["puck_at"] + s["puck_d"] / 2 * math.sqrt(2) + 6.0          # the pocket's pointed top, and some above it
+        if not picture:
+            back_h = max(back_h, base_t + 2 + need * math.cos(a))
+        rest_t = max(rest_t, s["puck_t"] + 2.4 - (PANEL_T if picture else 0.0))
+    shove = PANEL_T * math.cos(a) if picture else 0.0
+    bx0 = 8 + slot + shove                                       # where the back rest starts, behind the slot (and the panel)
+    pts = [(0, 0), (depth, 0), (depth, base_t), (bx0 + rest_t + back_h * math.tan(a), back_h), (bx0 + back_h * math.tan(a), back_h),
            (bx0, base_t + 2), (8, base_t + 2), (8, base_t + lip_h), (0, base_t + lip_h)]
+    if bx0 + rest_t + back_h * math.tan(a) > depth:
+        made.warnings.append("The back rest leans out past the back of the base: make the stand deeper or lean it less.")
     profile = makers.poly(pts).offset(-1.2, ROUND).offset(1.2, ROUND, circular_segments=24)
     stand = extrude(profile, W).rotate((90, 0, 0)).rotate((0, 0, 90))
     b = stand.bounding_box()
-    stand = stand.translate((-(b[0] + b[3]) / 2, -b[1], -b[2]))
+    stand = stand.translate((-(b[0] + b[2 + 1]) / 2, -b[1], -b[2]))
+    # the line the phone leans on: from the bottom of the back rest, up its front face
+    lean = math.degrees(math.atan2(back_h * math.tan(a), back_h - base_t - 2))
+    la = math.radians(lean)
+    up = np.array([0.0, math.sin(la), math.cos(la)])
+    out = np.array([0.0, -math.cos(la), math.sin(la)])
+    p0 = np.array([0.0, bx0, base_t + 2])
+    face0 = p0 + (PANEL_T * out if picture else 0.0)            # where the phone's back touches, at the bottom
+    made.lean = (face0, up, out)                                # (for the tests: where the phone's back lies)
     if s["cable"]:
         hole = M.cylinder(base_t + 10, 6, 6, 32).translate((0, 8 + slot / 2, -1))
         # (the channel for the lead is 9 mm wide: narrow enough for its flat roof to bridge cleanly while it prints)
         stand = stand - hole - M.cube((9, 20, base_t + 3)).translate((-4.5, 8 + slot / 2, -1))
-    made.add(s["slot"], stand, "stand")
+    pieces = []                                                 # (slot, solid, name) of the picture panel
+    if panel is not None:
+        panel_cs, outline, regions, pa, ph = panel
+        slab = extrude(panel_cs, PANEL_T)
+        inlays = []
+        taken = CS()
+        for c, reg in enumerate(regions[:6]):
+            patch = puzzle._clean(reg ^ outline.offset(-0.4, ROUND)) - taken      # (each colour only where no other one is)
+            if not patch.is_empty():
+                inlays.append((c + 1, extrude(patch, 0.8, PANEL_T - 0.8)))
+                taken = taken + patch
+        if inlays:
+            slab = slab - M.batch_boolean([i for _, i in inlays], manifold3d.OpType.Add)
+        place = lambda sol: _lean(sol, lean).translate(tuple(p0))          # noqa: E731
+        stand = stand + place(slab)
+        pieces = [(c, place(i), f"picture colour {c}") for c, i in inlays]
+        if ph * math.cos(la) + base_t > 200:
+            made.notes.append("A tall picture panel: check it fits your printer standing up.")
+    if puck:
+        r = s["puck_d"] / 2 + fit
+        pocket = extrude(teardrop(r), s["puck_t"] + 0.2 + 0.01, -(s["puck_t"] + 0.2))
+        lead = M.cube((5.0, s["puck_at"] + 12.0, 60.0)).translate((-2.5, -(s["puck_at"] + 12.0), -59.0))
+        at = face0 + s["puck_at"] * up
+        place = lambda sol: _lean(sol, lean).translate(tuple(at))          # noqa: E731
+        stand = stand - place(pocket) - place(lead)
+        pieces = [(c, sol - place(pocket) - place(lead), n) for c, sol, n in pieces]
+    if s.get("shelf", False):
+        sw = s["shelf_w"]
+        tray = makers.rounded_rect(sw, depth, 5.0)
+        box = extrude(tray, 14.0) - extrude(tray.offset(-2.0, ROUND), 14.0, 2.0)
+        box = box - M.cube((10.0, 6.0, 9.0)).translate((-5.0, depth / 2 - 3.0, 7.0))     # a notch for a lead at the back
+        box = makers.round_top_auto(box, 0.6)
+        stand = stand + box.translate((W / 2 + sw / 2 - 1.0, depth / 2, 0.0))
+        made.notes.append(f"A side shelf {sw:g} mm wide for earbuds, a watch or the charger plug, with a notch for a lead.")
+    if picture:
+        made.palette = list(panel[3]["palette"][:6]) + ["#EFE3D0"]
+        stand_slot = len(made.palette)
+        darkest = min(range(min(6, len(panel[3]["rgb"]))), key=lambda i: float(np.mean(panel[3]["rgb"][i])))
+        text_slot = darkest + 1
+    else:
+        stand_slot, text_slot = s["slot"], s["text_slot"]
+    made.add(stand_slot, stand, "stand")
+    for c, sol, n in pieces:
+        made.add(c, sol, n)
     if s["text"].strip():
         cs = words_on(s["text"], s["font"], W * 0.8, lip_h * 0.7, lip_h * 0.6)
         if not cs.is_empty():
-            made.add(s["text_slot"], extrude(cs, 0.8).rotate((90, 0, 0)).translate((0, 0, base_t / 2 + lip_h / 2)), "name")
+            made.add(text_slot, extrude(cs, 0.8).rotate((90, 0, 0)).translate((0, 0, base_t / 2 + lip_h / 2)), "name")
     made.notes.append(f"Fits a phone (with its case) up to {t_phone:g} mm thick, leaning back {angle:g} degrees. It prints standing up, the way it's used, with no supports.")
+    if picture:
+        made.notes.append("The phone leans on the picture panel; the picture shows above and round it, in its own colours.")
+    if puck:
+        made.notes.append(f"A pocket for a round wireless charging puck {s['puck_d']:g} x {s['puck_t']:g} mm (measure yours), its middle "
+                          f"{s['puck_at']:g} mm up from the phone's bottom edge, where most phones' charging coil is. The pocket's top "
+                          "comes to a point so it prints without supports, and a slot takes the lead down and out the back.")
     return made
 
 
@@ -232,30 +333,186 @@ def nfc_holder(s, output):
 # ----------------------------------------------------------------------------
 # Can or pint sleeve (koozie)
 # ----------------------------------------------------------------------------
-def can_sleeve(s, output):
+SLEEVE_LOOKS = {"plain": "Plain", "cooler": "A sports cooler (ribs, lid, tap and handles)", "jersey": "A sports jersey (name and number)",
+                "model": "My model (from Tripo or Meshy), hollowed for the can: a hoodie, a character..."}
+
+
+def _around(solid, deg):
+    return solid.rotate((0, 0, deg))
+
+
+def _ledge(out, z_bottom, height, width, r):
+    """A block sticking out `out` mm from the wall of radius r (at the front, -y), its underside sloping up at 45 degrees
+    so it prints standing up without supports."""
+    prof = makers.poly([(0, z_bottom), (out, z_bottom + out), (out, z_bottom + height), (0, z_bottom + height)])
+    blk = extrude(prof, width).rotate((90, 0, 0)).translate((0, width / 2, 0))        # profile in x (out) and z (up)
+    return blk.rotate((0, 0, -90)).translate((0, -r + 0.6, 0))
+
+
+def sleeve_look(s, r_in, r_out, H):
+    """The decorations for a look: [(slot, solid, name)], each one outside the plain sleeve's wall."""
+    look = s.get("look", "plain")
+    acc, txt = s.get("accent_slot", 1), s["text_slot"]
+    parts = []
+    if look == "cooler":
+        band = max(12.0, H * 0.17)
+        lid = (M.cylinder(band - 1.2, r_out + 1.2, r_out + 1.2, 128).translate((0, 0, H - band + 1.2))
+               + M.cylinder(1.2, r_out, r_out + 1.2, 128).translate((0, 0, H - band))) - M.cylinder(H, r_in, r_in, 128)   # (sloping underneath)
+        lid = makers.round_top_auto(lid, 0.8)
+        parts.append((acc, lid, "lid band"))
+        foot = M.cylinder(5.0, r_out + 1.0, r_out + 1.0, 128) - M.cylinder(6, r_out - 0.4, r_out - 0.4, 128).translate((0, 0, -0.5))
+        foot = foot - M.cylinder(1.0, r_out + 2, r_out + 2, 128).translate((0, 0, -0.01)) + M.cylinder(1.0, r_out, r_out + 1.0, 128)
+        parts.append((acc, foot, "base rim"))
+        tap = _ledge(8.0, H * 0.1 + 5.0, 11.0, 10.0, r_out) + _ledge(11.0, H * 0.1 + 13.0, 3.0, 4.0, r_out)
+        parts.append((acc, tap, "tap"))
+        for side in (-1, 1):
+            lug = _ledge(6.0, H - band - 18.0, 14.0, 12.0, r_out)
+            parts.append((acc, _around(lug, 90 * side), f"handle {('left', 'right')[side > 0]}"))
+        name = s["text"].strip()
+        if name:                                             # on the smooth band between the ribs and the lid
+            nm = words_on(name, s["font"], math.pi * r_out * 0.55, 13.0, min(12.0, s["letter_mm"]))
+            if not nm.is_empty():
+                parts.append((txt, wrap_on_cylinder(nm, r_out - 0.2, H - band - 11.0, 0.8), "name"))
+    elif look == "jersey":
+        vee = makers.union(*[CS.batch_hull([CS.circle(2.0, 16).translate((sx * 12.0, 0)), CS.circle(2.0, 16).translate((0, -15.0))])
+                             for sx in (-1, 1)])
+        rim_ring = makers.poly([(r_out - 0.6, H - 4.6), (r_out + 1.0, H - 3.0), (r_out + 1.0, H), (r_out - 0.6, H)]).revolve(160, 360.0)
+        collar = wrap_on_cylinder(vee, r_out - 0.2, H - 2.0, 1.0) + rim_ring          # (the neck band slopes underneath)
+        parts.append((acc, collar, "collar"))
+        for side in (-1, 1):
+            tear = makers.poly([(10 * math.cos(a), 10 * math.sin(a)) for a in [math.radians(d) for d in range(-45, 226, 10)]] + [(0, -10 * math.sqrt(2))])
+            tear = tear.rotate(90)                           # (its point ends up underneath, so the sleeve prints without supports)
+            arm = extrude(tear, 12.0).rotate((0, 90, 0)).translate((r_out - 1.0, 0, H - 18.0))
+            band = extrude(tear, 3.0).rotate((0, 90, 0)).translate((r_out + 7.5, 0, H - 18.0))
+            arm = arm - band
+            parts.append((s["slot"], _around(arm, 0 if side > 0 else 180), f"sleeve {side}"))
+            parts.append((acc, _around(band, 0 if side > 0 else 180), f"sleeve stripe {side}"))
+        number = str(s.get("number", "")).strip()
+        name = s["text"].strip()
+        back = CS()
+        if number:
+            num = makers.centred(text2d.text_shape(number, "Luckiest Guy", min(H * 0.38, 40.0)))
+            nw, nh = size_of(num)
+            k = min(1.0, (math.pi * r_out * 0.55) / max(nw, 1e-6))
+            back = back + num.scale((k, k)).translate((0, -H * 0.08))
+        if name:
+            nm = words_on(name.upper(), "Luckiest Guy", math.pi * r_out * 0.6, H * 0.14, 12.0)
+            back = back + nm.translate((0, H * 0.22))
+        if not back.is_empty():
+            parts.append((txt, _around(wrap_on_cylinder(back, r_out - 0.2, H * 0.5, 0.8), 180), "name and number"))
+    return parts
+
+
+def model_sleeve(s, made, folder, r_in, wall):
+    """Your model, made wide enough to hold the can, with the can's hole cut down through it from the top."""
+    from . import finishing, models
+    try:
+        solid = models.load(s["model"], folder)
+    except ValueError as e:
+        made.warnings.append(str(e))
+        return made
+    from .cutters import deepest
+    # how much room the model has inside it a third of the way up: it is made big enough for the can to fit there with
+    # its wall to spare, and the can's hole goes down through that spot
+    b = solid.bounding_box()
+    sl = solid.slice(b[2] + (b[5] - b[2]) * 0.35)
+    if sl.is_empty():
+        made.warnings.append("I couldn't find the middle of that model.")
+        return made
+    spot, room = deepest(sl, pitch=max(0.2, (b[3] - b[0]) / 300))
+    k = max((r_in + wall + 1.0) / max(room, 1e-6), s["height"] / max(b[5] - b[2], 1e-6))   # (never shorter than the sleeve)
+    solid = finishing.floored(solid.translate((-spot[0], -spot[1], 0)).scale((k, k, k)), 0.6)
+    H = solid.bounding_box()[5]
+    floor = s["floor"]
+    bore = M.cylinder(H + 2, r_in, r_in, 128).translate((0, 0, floor))
+    band = max(10.0, min(H, s["height"]) - floor)               # (only where the can is held: up to the sleeve's height)
+    keep = M.cylinder(band, r_in + wall, r_in + wall, 128).translate((0, 0, floor))
+    thin = (keep - solid).volume() / max(keep.volume(), 1e-6)
+    if thin > 0.08:
+        made.warnings.append("The model is too thin in places to go all the way round the can: a rounder model, or one with arms "
+                             "close to its body, works best.")
+    made.add(s["slot"], solid - bore, "sleeve")
+    if H > 1.6 * s["height"]:
+        made.notes.append(f"Your model comes out {H:.0f} mm tall to be wide enough for the can: a squatter, rounder model makes a "
+                          "handier sleeve.")
+    made.notes.append(f"Your model, {H:.0f} mm tall and made wide enough round the can, with the can's hole cut down through it. "
+                      "It prints standing up; a model with parts sticking out may need supports where your slicer says.")
+    return made
+
+
+def can_sleeve(s, output, folder=None, bed=None):
     made = Made()
     cd, H = s["can_d"], s["height"]
     gap = fit_gap(0.4)
     wall = s["wall"]
     r_in = cd / 2 + gap
+    look = s.get("look", "plain")
+    if look == "model":
+        return model_sleeve(s, made, folder, r_in, wall)
+    if look != "plain":
+        r_out = r_in + wall
+        body = M.cylinder(H, r_out, r_out, 128) - M.cylinder(H, r_in, r_in, 128).translate((0, 0, s["floor"]))
+        if look == "cooler":                                 # ribs round the middle, like a sideline cooler
+            band = max(12.0, H * 0.17)
+            z = H * 0.18
+            while z < H - band - 22.0:
+                ring = makers.poly([(r_out - 0.8, 1.2), (r_out + 1.0, -0.6), (r_out + 1.0, 3.0)]).revolve(128, 360.0)   # a V groove
+                body = body - ring.translate((0, 0, z))
+                z += 7.0
+        body = makers.round_top(body, CS.circle(r_out, 128) - CS.circle(r_in, 128), H, min(0.8, wall * 0.35))
+        made.add(s["slot"], body, "sleeve")
+        solid = M.cylinder(H, r_out, r_out, 128)
+        taken = solid
+        for slot, part, name in sleeve_look(s, r_in, r_out, H):
+            part = part - taken
+            if part.is_empty():
+                continue
+            made.add(slot, part, name)
+            taken = taken + part
+        made.notes.append(f"Fits a can or glass {cd:g} mm across with a {gap:.2f} mm gap. It prints standing up; everything "
+                          "that sticks out has a sloping underside, so no supports are needed.")
+        made.palette = colors_for(look)
+        return made
     body = pot_section(s["shape"], 2 * (r_in + wall)).extrude(H) - M.cylinder(H, r_in, r_in, 128).translate((0, 0, s["floor"]))
     body = makers.round_top(body, pot_section(s["shape"], 2 * (r_in + wall)) - CS.circle(r_in, 128), H, min(0.8, wall * 0.35))
     made.add(s["slot"], body, "sleeve")
     if s["text"].strip():
         cs = words_on(s["text"], s["font"], math.pi * r_in * 0.6, H * 0.4, s["letter_mm"])
         if not cs.is_empty() and s["shape"] == "round":
-            made.add(s["text_slot"], wrap_on_cylinder(cs, r_in + wall - 0.2, H * 0.5), "name")
+            made.add(s["text_slot"], wrap_on_cylinder(cs, r_in + wall - 0.2, H * 0.5) - M.cylinder(H, r_in + wall, r_in + wall, 128), "name")
     made.notes.append(f"Fits a can or glass {cd:g} mm across with a {gap:.2f} mm gap.")
     return made
 
 
+def colors_for(look):
+    """Starting colours for each look (filament slots 1-8)."""
+    from . import colors
+    base = list(colors.SLOT_COLORS)
+    if look == "cooler":
+        base[1], base[0], base[2] = "#F28C28", "#F7F4EE", "#2B2B2B"         # body orange, lid and tap white, name dark
+    elif look == "jersey":
+        base[1], base[0], base[2] = "#1F4E9C", "#F7F4EE", "#F2C230"         # body blue, collar and stripes white, name gold
+    return base
+
+
 TEMPLATES = {
     "phone_stand": {
-        "title": "Phone stand", "group": GROUP, "outputs": ["3d"], "build": phone_stand,
-        "about": "A stand that holds your phone (in its case) at the angle you choose, with a name on the front and a gap for the charging cable.",
+        "title": "Phone stand", "group": GROUP, "outputs": ["3d"], "build": phone_stand, "needs_folder": True,
+        "about": "A stand that holds your phone (in its case) at the angle you choose, with a name on the front and a gap for the "
+                 "charging cable. Add a picture panel behind the phone, a pocket for a wireless charging puck, or a side shelf.",
         "fields": [MM("phone_t", "Phone thickness (with its case)", 12, 6, 30, step=0.5), F("angle", "Lean back (degrees)", "number", 20, min=5, max=45, step=1),
+                   CHOICE("back", "Behind the phone", "plain", PHONE_BACKS),
+                   makers.when(F("picture", "Picture for the panel", "picture", "sample:bear_colour"), back=["picture"]),
+                   makers.when(MM("pic_h", "Picture height", 120, 60, 200), back=["picture"]),
+                   makers.when(F("colours", "Colours in the picture", "number", 4, min=2, max=6, step=1), back=["picture"]),
                    MM("width", "Width", 70, 30, 200), MM("depth", "Depth", 80, 50, 160), MM("back_h", "Back rest height", 60, 30, 150),
                    MM("lip", "Front lip height", 12, 6, 30), CHECK("cable", "A gap for the charging cable", True),
+                   CHECK("puck", "A pocket for a wireless charging puck", False),
+                   makers.when(MM("puck_d", "Charging puck width", 56, 40, 110), puck=[True]),
+                   makers.when(MM("puck_t", "Charging puck thickness", 6, 3, 15, step=0.5), puck=[True]),
+                   makers.when(MM("puck_at", "Puck's middle, up from the phone's bottom edge", 70, 35, 120), puck=[True]),
+                   CHECK("shelf", "A side shelf for earbuds, a watch or the charger plug", False),
+                   makers.when(MM("shelf_w", "Shelf width", 55, 30, 120), shelf=[True]),
                    TEXT("Mia", label="Name on the front (optional)"), FONT("Fredoka Bold"), SLOT("slot", "Filament", 6), SLOT("text_slot", "Name colour", 1)]},
     "plant_pot": {
         "title": "Plant pot", "group": GROUP, "outputs": ["3d"], "build": plant_pot,
@@ -295,13 +552,21 @@ TEMPLATES = {
                    TEXT("Tap me", label="Words on top (optional)"), FONT("Fredoka Bold"), MM("letter_mm", "Biggest letters", 8, 3, 20),
                    SLOT("slot", "Filament", 1), SLOT("text_slot", "Words colour", 2)]},
     "can_sleeve": {
-        "title": "Can and pint sleeve", "group": GROUP, "outputs": ["3d"], "build": can_sleeve,
-        "about": "A sleeve for a can, a pint of ice cream or a glass (type how wide it is), with a name round it.",
-        "fields": [MM("can_d", "Can or pint width", 66, 40, 120, step=0.5), MM("height", "Sleeve height", 90, 30, 200),
-                   CHOICE("shape", "Outside", "round", {"round": "Round", "faceted": "Faceted", "hexagon": "Hexagon"}),
+        "title": "Can and pint sleeve", "group": GROUP, "outputs": ["3d"], "build": can_sleeve, "needs_folder": True,
+        "picture_style": __import__("app.chatgpt", fromlist=["STYLES"]).STYLES["sleeve_model"],
+        "about": "A sleeve for a can, a pint of ice cream or a glass (type how wide it is), with a name round it. Plain, or "
+                 "dressed as a sports cooler or a jersey with a name and number, or your own model (a hoodie, a character) hollowed for the can.",
+        "fields": [CHOICE("look", "Look", "plain", SLEEVE_LOOKS),
+                   MM("can_d", "Can or pint width", 66, 40, 120, step=0.5), MM("height", "Sleeve height", 90, 30, 200),
+                   makers.when(CHOICE("shape", "Outside", "round", {"round": "Round", "faceted": "Faceted", "hexagon": "Hexagon"}), look=["plain"]),
+                   makers.when(F("number", "Number on the back", "text", "10"), look=["jersey"]),
+                   makers.when(F("picture", "A picture of it (ChatGPT draws it; Tripo or Meshy makes the model)", "picture", "sample:bear",
+                                 subject="a cosy grey hoodie with the hood down, a front pocket and drawstrings"), look=["model"]),
+                   makers.when(F("model", "Your model (from Tripo or Meshy)", "model", "sample:tower"), look=["model"]),
                    MM("wall", "Wall thickness", 2.4, 1.2, 8, step=0.2), MM("floor", "Floor thickness", 2, 1, 6, step=0.2),
                    TEXT("Mia", label="Name (optional, round sleeves)"), FONT("Pacifico"), MM("letter_mm", "Biggest letters", 18, 5, 50),
-                   SLOT("slot", "Filament", 2), SLOT("text_slot", "Name colour", 1)]},
+                   SLOT("slot", "Filament", 2), SLOT("text_slot", "Name colour", 1),
+                   makers.when(SLOT("accent_slot", "Second colour (lid, collar, stripes)", 1), look=["cooler", "jersey"])]},
 }
 
 

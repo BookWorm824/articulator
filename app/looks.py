@@ -34,8 +34,17 @@ def _all() -> dict:
     return _cache["data"]
 
 
+def key_for(template, field="picture"):
+    """Where a picture box's looks are kept: the tool's id for its picture box, "tool.field" for any other one."""
+    return template if field in ("", "picture", None) else f"{template}.{field}"
+
+
 def _fallback(tool):
     from . import chatgpt, makers
+    if "." in tool:                                          # a second picture box: its field may carry a style of its own
+        tid, key = tool.split(".", 1)
+        f = next((f for f in makers.TEMPLATES.get(tid, {}).get("fields", []) if f.get("key") == key), {})
+        return f.get("style") or makers.TEMPLATES.get(tid, {}).get("picture_style")
     return makers.TEMPLATES.get(tool, {}).get("picture_style") or chatgpt.STYLES.get(tool)
 
 
@@ -87,7 +96,11 @@ NEEDS = {
                  "the subject large, a simple background, no text (it wraps round a lampshade and glows when lit).",
     "ball_lamp": "A photograph or photo-realistic picture with strong contrast between light and dark, the subject large and "
                  "centred, a plain or dark background, no small text (it glows through the front of a sports-ball lamp).",
-    "engrave_prep": "A photograph or photo-realistic picture with strong contrast, the subject large and sharp, a simple "
+    "story_book_lamp": "A storybook cover picture, taller than it is wide, with strong contrast between light and dark, the "
+                       "subject large and centred, a simple background, sharp clear shapes, no words or lettering anywhere (it "
+                       "becomes thick and thin white plastic on the front cover of a book-shaped lamp and glows when lit; the "
+                       "title is added separately).",
+    "engrave_prep":"A photograph or photo-realistic picture with strong contrast, the subject large and sharp, a simple "
                     "background, no text (it is laser engraved into wood in one colour).",
     "stained_glass": "Bold dark lead lines of even thickness dividing the picture into closed shapes, each shape one flat colour, "
                      "no shading, no tiny pieces, the whole design inside one simple outline on a plain white background, no text.",

@@ -25,7 +25,10 @@ M = manifold3d.Manifold
 SAMPLES = {"tower": "Sample: castle tower (30 cm tall)", "heart": "Sample: puffy heart (4 cm)", "pebble": "Sample: smooth pebble (6 cm)",
            "dino": "Sample: chunky dinosaur (20 cm long)", "bear": "Sample: chunky bear head (10 cm, like a head made in Tripo)",
            "pup": "Sample: standing puppy (10 cm tall, like a figure made in Tripo)",
-           "rocks": "Sample: rocky ground (15 cm across, like a scene made in Tripo)"}
+           "rocks": "Sample: rocky ground (15 cm across, like a scene made in Tripo)",
+           "sitter": "Sample: figure sitting on a ledge (10 cm, like a figure made in Tripo)",
+           "piggy": "Sample: chubby sitting piggy (10 cm)",
+           "lizard": "Sample: chunky lizard lying flat (like a flexi critter made in Tripo)"}
 _NAME = r"[A-Za-z0-9_\- .()]+"
 _cache = {}
 
@@ -164,8 +167,68 @@ def sample_rocks():
     return solid.trim_by_plane((0, 0, 1), 1.5).translate((0, 0, -1.5))
 
 
+def _blob(r, at, scale=(1, 1, 1)):
+    return M.sphere(r, 48).scale(scale).translate(at)
+
+
+def _limb(*balls):
+    return M.batch_hull([_blob(r, at) for r, at in balls])
+
+
+def _standing(solid, tall=100.0, floor=None):
+    if floor is not None:
+        solid = solid.trim_by_plane((0, 0, 1), floor)
+    b = solid.bounding_box()
+    k = tall / (b[5] - b[2])
+    return solid.translate((-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2])).scale((k, k, k))
+
+
+def sample_sitter():
+    """A chunky figure sitting on a ledge, 10 cm tall, facing the front (-y): big head, hands on its lap, thighs level and
+    its lower legs hanging straight down (the way a 'sitting on the edge' figure from Tripo arrives)."""
+    parts = [_blob(1.0, (0, 6, 30), (14, 13, 9)), _blob(1.0, (0, 6, 44), (13, 10, 14)),           # seat, body
+             _blob(1.0, (0, 3, 72), (20, 18, 19)), _blob(7, (0, 10, 88))]                        # head, a bun of hair
+    for x in (-1, 1):
+        parts.append(_limb((4.5, (x * 13, 5, 52)), (4.5, (x * 8, -7, 33))))                     # arms, hands on the lap
+        parts.append(_limb((6.5, (x * 6.5, 4, 27)), (6.0, (x * 6.5, -13, 27))))                 # thighs, level
+        parts.append(_limb((5.5, (x * 6.5, -13, 26)), (4.5, (x * 6.5, -15, 7))))                # shins, hanging
+        parts.append(_blob(1.0, (x * 6.5, -19, 4.5), (5, 8, 4.5)))                              # feet
+    return _standing(M.batch_boolean(parts, manifold3d.OpType.Add))
+
+
+def sample_piggy():
+    """A chubby sitting piggy, 10 cm tall, facing the front (-y), sitting on a wide round bottom: a money box's shape."""
+    snout = M.cylinder(9.0, 9.0, 8.4, 64).rotate((90, 0, 0)).translate((0, -31, 48))
+    nostrils = [M.sphere(2.0, 24).scale((1.0, 0.7, 1.3)).translate((x * 3.4, -40.2, 48)) for x in (-1, 1)]
+    parts = [_blob(1.0, (0, 4, 24), (30, 30, 24)),                                            # body
+             _blob(1.0, (0, -14, 52), (21, 19, 19)),                                          # head
+             snout.translate((0, 0, 0)),
+             _limb((4, (0, 33, 26)), (3, (4, 37, 32)), (2.5, (0, 38, 37)))]                   # curly tail
+    for x in (-1, 1):
+        ear = M.sphere(1.0, 32).scale((7.5, 2.6, 9.0)).rotate((-35, 0, x * 25)).translate((x * 13, -18, 69))
+        parts.append(ear)                                                                    # floppy ears, folded forward
+        parts.append(_limb((6.5, (x * 13, -16, 13)), (6.0, (x * 13, -17, 6))))               # front legs, short and straight
+        parts.append(_blob(1.0, (x * 18, 12, 10), (9, 11, 8)))                               # back legs, folded
+        parts.append(_blob(1.0, (x * 7.5, -31, 60), (2.2, 2.2, 2.2)))                        # eyes
+    pig = M.batch_boolean(parts, manifold3d.OpType.Add) - M.batch_boolean(nostrils, manifold3d.OpType.Add)
+    return _standing(pig, floor=6.0)
+
+
+def sample_lizard():
+    """A chunky lizard lying flat on its belly, 12 cm long, legs splayed out flat (the way a flexi critter from the ready-made
+    picture arrives from Tripo)."""
+    parts = [_blob(1.0, (0, 0, 6), (11, 9, 6)), _blob(1.0, (0, 14, 6), (12, 10, 6.5)), _blob(1.0, (0, 30, 6), (11, 9.5, 6.2)),
+             _limb((9, (0, 30, 6)), (6, (0, 52, 5)), (3.5, (0, 72, 4)), (2.2, (4, 86, 3))),                   # body to tail
+             _blob(1.0, (0, -16, 7), (10, 11, 7))]                                                          # head
+    for x in (-1, 1):
+        for y, lean in ((6, -1), (32, 1)):
+            parts.append(_limb((3.6, (x * 8, y, 4)), (3.0, (x * 17, y + lean * 6, 3)), (2.6, (x * 21, y + lean * 3, 2.6))))
+        parts.append(_blob(1.8, (x * 4.5, -22, 11)))                                                         # eyes
+    return _standing(M.batch_boolean(parts, manifold3d.OpType.Add).trim_by_plane((0, 0, 1), 0.8), tall=12.0).scale((1, 1, 1))
+
+
 BUILT = {"tower": sample_tower, "heart": sample_heart, "pebble": sample_pebble, "dino": sample_dino, "bear": sample_bear,
-         "pup": sample_pup, "rocks": sample_rocks}
+         "pup": sample_pup, "rocks": sample_rocks, "sitter": sample_sitter, "piggy": sample_piggy, "lizard": sample_lizard}
 
 
 def _project_files():

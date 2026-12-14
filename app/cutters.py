@@ -33,7 +33,12 @@ MATERIALS = {
 THREADS = [(12.0, 1.75), (8.0, 1.25), (6.0, 1.0)]         # the handle's screw: the biggest that fits the back is used
 SET_GAP = 0.5               # a set's stamp is this much smaller all round than its cutter, so it drops inside (mm)
 SIZES = [(0.7, "small"), (1.0, "medium"), (1.35, "large")]  # "three sizes": how big each is beside the size asked for
-SHAPES = {"drawing": "My drawing", "round": "A wavy round with words (a name in the middle, words round the edge)"}
+PUSH = 9.0                  # the push-in handle's square peg (mm): held by your printer's push fit, and it can't turn
+SHAPES = {"drawing": "My drawing", "round": "A wavy round with words (a name in the middle, words round the edge)",
+          "banner": "A ribbon banner with words", "plaque": "A scalloped plaque with words"}
+# the gift shapes with words pressed in (the same outlines as the ornaments and the cookie cutter)
+WORD_SHAPES = ["heart", "star", "bauble", "scalloped", "tree", "stocking", "mitten", "bell", "house", "gingerbread", "snowman",
+               "present", "reindeer", "angel", "santa_hat"]
 
 
 # ----------------------------------------------------------------------------
@@ -379,6 +384,88 @@ def words_round(text, font, letter_mm, radius):
     return CS.batch_boolean(pieces, manifold3d.OpType.Add), total / radius
 
 
+def banner_outline(size):
+    """A ribbon banner `size` mm across: a band that arches up a little, with a forked tail tucked behind each end.
+    Returns the outline, the band (where the words go) and the folds' lines."""
+    W = size
+    xb, h, sag = 0.36 * W, 0.3 * W, 0.05 * W
+    top = [(x, h / 2 + sag * (1 - (x / xb) ** 2)) for x in np.linspace(-xb, xb, 41)]
+    bot = [(x, -h / 2 + sag * (1 - (x / xb) ** 2)) for x in np.linspace(xb, -xb, 41)]
+    band = makers.poly(top + bot)
+    drop, th, notch = 0.1 * W, 0.78 * h, 0.07 * W
+    tails = []
+    folds = CS()
+    for side in (-1, 1):
+        x0, x1 = side * (xb - 0.06 * W), side * W / 2
+        yc = -drop
+        tail = [(x0, yc - th / 2), (x1, yc - th / 2), (x1 - side * notch, yc), (x1, yc + th / 2), (x0, yc + th / 2)]
+        tails.append(makers.poly(tail))
+        # the fold: a short line down the tail where it comes out from behind the band
+        y_low = -h / 2 + sag * (1 - 1.0)
+        folds = folds + CS.square((1.0, max(0.1, y_low - (yc - th / 2)))).translate((side * xb - 0.5, yc - th / 2))
+    outline = band + CS.batch_boolean(tails, manifold3d.OpType.Add)
+    soft = 0.03 * W                                           # no sharp tips or nooks: dough tears at a point
+    outline = outline.offset(soft, ROUND, circular_segments=32).offset(-2 * soft, ROUND, circular_segments=32).offset(soft, ROUND, circular_segments=32)
+    return outline, band, folds
+
+
+def plaque_outline(size):
+    """A plaque `size` mm across with a scalloped edge. Returns the outline and the panel inside it."""
+    W, H = size, size * 0.64
+    a = 0.06 * W
+    inner = makers.rounded_rect(W - 2 * a, H - 2 * a, a * 0.6)
+    ring = []
+    for poly in inner.to_polygons():
+        pts = np.array(poly)
+        seg = np.roll(pts, -1, axis=0) - pts
+        length = np.linalg.norm(seg, axis=1)
+        total = length.sum()
+        n = max(8, int(total / (1.7 * a)))
+        cum = np.concatenate([[0], np.cumsum(length)])
+        for t in np.linspace(0, total, n, endpoint=False):
+            i = min(int(np.searchsorted(cum, t, side="right") - 1), len(pts) - 1)
+            f = (t - cum[i]) / max(length[i], 1e-9)
+            x, y = pts[i] + seg[i] * f
+            ring.append(CS.circle(a, 32).translate((float(x), float(y))))
+    outline = inner + CS.batch_boolean(ring, manifold3d.OpType.Add)
+    return outline, inner
+
+
+def word_design(kind, name, font, size, line):
+    """A banner, a plaque or a gift shape `size` mm across with a border line inside its edge and the words as big as
+    they go in the middle. Returns the outline, the lines to press in, and anything worth saying."""
+    from . import gifts, text2d
+    said = []
+    if kind == "banner":
+        outline, panel, extra = banner_outline(size)
+        box = (0.0, 0.03 * size, 0.6 * size, 0.24 * size)
+    elif kind == "plaque":
+        outline, panel = plaque_outline(size)
+        extra = CS()
+        box = (0.0, 0.0, 0.72 * size, 0.4 * size)
+    else:
+        outline, box = gifts.shape_of(kind, size)
+        w, h = makers.size_of(outline)
+        k = size / max(w, h, 1e-6)                                # (the size asked for is the longest side)
+        outline, box = outline.scale((k, k)), tuple(v * k for v in box)
+        outline = CS.compose([CS([max(outline.to_polygons(), key=lambda q: abs(CS([q]).area()))])])
+        panel, extra = outline, CS()
+    inset = max(2.2, 0.05 * size)
+    border = panel.offset(-inset, ROUND, circular_segments=64) - panel.offset(-inset - line, ROUND, circular_segments=64)
+    lines = border + extra
+    name = (name or "").strip()
+    if name:
+        cs = text2d.text_shape(name, font, 0.25 * size)
+        room = panel.offset(-inset - line, ROUND)
+        cs = gifts.fit_inside(cs, room, box, 1.2 * line, 0.3 * size)
+        lines = lines + cs
+        letter = makers.size_of(cs)[1]
+        if letter < 5.0:
+            said.append(f"The words are only {letter:.1f} mm tall at this size and may not press in clearly: a bigger size or "
+                        "fewer words helps.")
+    return outline, lines ^ outline.offset(-0.6, ROUND), said
+
+
 def round_design(words, name, font, size, line):
     """A wavy round `size` mm across: a ring inside it, the words round the top above the ring, and the name across the
     middle. Returns the outline, the lines to press in, and anything worth saying."""
@@ -427,8 +514,12 @@ def round_design(words, name, font, size, line):
 
 
 def handle(d, pitch, reach, fit):
-    """A knob with a threaded stud `reach` mm long. It prints knob down, stud up, with no supports."""
+    """A knob with a threaded stud `reach` mm long. It prints knob down, stud up, with no supports.
+    With d == "push" it has a square peg `pitch` mm across instead, your printer's fit smaller than the socket."""
     from . import workshop
+    push = d == "push"
+    if push:
+        d = pitch * 1.25
     knob_r = max(9.0, d * 1.15)
     stem_r = max(4.0, d * 0.5 + 0.5)
     collar_r = d / 2 + 3.0
@@ -446,7 +537,14 @@ def handle(d, pitch, reach, fit):
         z += collar_r - stem_r
     parts.append(M.cylinder(1.6, collar_r, collar_r, 64).translate((0, 0, z)))               # the collar that sits on the back
     z += 1.6
-    stud = workshop.threaded(d - fit, pitch, reach).translate((0, 0, z - 0.01))
+    if push:
+        side = pitch - 2 * fit
+        tip = min(0.5, reach * 0.3)
+        stud = M.cube((side, side, reach - tip + 0.01), True).translate((0, 0, z - 0.01 + (reach - tip + 0.01) / 2))
+        stud = stud + M.batch_hull([M.cube((side, side, 0.01), True).translate((0, 0, z + reach - tip)),
+                                    M.cube((side - 2 * tip, side - 2 * tip, 0.01), True).translate((0, 0, z + reach))])
+    else:
+        stud = workshop.threaded(d - fit, pitch, reach).translate((0, 0, z - 0.01))
     solid = stud
     for p in parts:
         solid = solid + p
@@ -520,7 +618,17 @@ def one_cutter(s, m, outline, lines, made, tag=""):
         if hole_at is not None:
             standing = standing + extrude(punch, max(0.6, 0.75 * press), base - 0.01)
     thread = None
-    if s["handle"]:                                           # a threaded hole in the back, where the back is widest
+    if s["handle"] and s.get("handle_kind", "screw") == "push":   # a square socket the handle's peg pushes into
+        spot, room = deepest(shape)
+        if room >= PUSH * 0.72 + 2.0:
+            deep = base - 1.0
+            sock = CS.square((PUSH, PUSH), True).translate(spot)
+            cut = extrude(sock, deep + 0.01, -0.01) + extrude(sock.offset(0.5, ROUND), 0.5, -0.01)     # an easy start at the mouth
+            back = back - cut
+            thread = ("push", PUSH, deep - 0.3)
+        elif not tag:
+            made.notes.append("It's too small for a push-in handle, so none was made.")
+    elif s["handle"]:                                         # a threaded hole in the back, where the back is widest
         spot, room = deepest(shape)
         for d, pitch in THREADS:
             if room >= d / 2 + 2.0:
@@ -544,8 +652,11 @@ def makers_fit():
 def _design(s, m, folder, made, size):
     """The outline and the lines to press in, at `size` mm on the longest side: read from the drawing, or the wavy round
     with words. Returns the drawing's reading (as read_drawing does), or None if there is nothing to make."""
-    if s["shape"] == "round":
-        outline, lines, said = round_design(s["words"], s["name"], s["font"], size, m["line"])
+    if s["shape"] != "drawing":
+        if s["shape"] == "round":
+            outline, lines, said = round_design(s["words"], s["name"], s["font"], size, m["line"])
+        else:
+            outline, lines, said = word_design(s["shape"], s["name"], s["font"], size, m["line"])
         return {"outline": outline, "lines": lines, "notes": [], "warnings": said, "thin_share": 0.0, "joined": False, "specks": 0}
     from .pictures import picture_file
     path = picture_file(s, folder, made)
@@ -639,11 +750,14 @@ def drawn_cutter(s, output, folder=None, bed=None):
                     threads.append(thread)
     for thread in threads:
         knob, knob_r = handle(thread[0], thread[1], thread[2], makers_fit())
-        hid = "handle" if len(threads) == 1 else f"handle M{thread[0]:g}"
+        hid = "handle" if len(threads) == 1 else ("push-in handle" if thread[0] == "push" else f"handle M{thread[0]:g}")
         items.append({"id": hid, "solids": [knob], "qty": 1, "colored": [(s["handle_slot"], knob)]})
         called[hid] = [hid]
     _set_out(made, items, called, bed)
-    if len(threads) == 1:
+    if len(threads) == 1 and threads[0][0] == "push":
+        made.notes.append("The handle's square peg pushes into the back (your printer's push fit, so it holds and can't turn). It "
+                          "prints beside the rest, knob down." + (" One handle fits all of them." if (s["pair"] or s["sizes"]) else ""))
+    elif len(threads) == 1:
         made.notes.append(f"The handle screws into the back (an M{threads[0][0]:g} thread, loosened by your printer's fit). It prints "
                           "beside the rest, knob down." + (" One handle fits all of them." if (s["pair"] or s["sizes"]) else ""))
     elif threads:
@@ -666,7 +780,7 @@ def drawn_cutter(s, output, folder=None, bed=None):
         made.notes.append(f"A cutter and a stamp that drops inside it ({SET_GAP:g} mm smaller all round): cut, leave the cutter where it "
                           "is, press the stamp down inside it, then lift the cutter off while the stamp holds the "
                           f"{'dough' if s['material'] == 'cookies' else 'clay'} down.")
-    if kind != "cutter" and s["shape"] == "round":
+    if kind != "cutter" and s["shape"] != "drawing":
         made.notes.append("The words read backwards on the " + ("stamp" if kind in ("set", "stamp") else "cutter")
                           + ", so they come out the right way round on the " + ("cookie." if s["material"] == "cookies" else "clay."))
     if kind == "imprint":
@@ -674,7 +788,7 @@ def drawn_cutter(s, output, folder=None, bed=None):
                           f"drawing goes in about {min(m['press'] * T / m['thick'], T * 0.6):.1f} mm deep.")
     lines = first["lines"]
     if kind != "cutter" and not lines.is_empty():
-        if s["shape"] == "round":
+        if s["shape"] != "drawing":
             pass
         elif first["thin_share"] > 0.02 and s["fix_thin"]:
             made.notes.append(f"Thin details check: about {first['thin_share'] * 100:.0f}% of the lines were thinner than {m['line']:g} mm, "
@@ -705,16 +819,23 @@ def drawn_cutter(s, output, folder=None, bed=None):
     return made
 
 
+# (written out here: the gift shapes can't be read while the app is still loading)
+WORD_SHAPE_NAMES = {"heart": "Heart", "star": "Star", "bauble": "Bauble", "scalloped": "Scalloped circle", "tree": "Christmas tree",
+                    "stocking": "Stocking", "mitten": "Mitten", "bell": "Bell", "house": "House", "gingerbread": "Gingerbread person",
+                    "snowman": "Snowman", "present": "Present", "reindeer": "Reindeer", "angel": "Angel", "santa_hat": "Santa hat"}
+SHAPE_CHOICES = {**SHAPES, **{k: f"{WORD_SHAPE_NAMES[k]} with words" for k in WORD_SHAPES}}
+
 TEMPLATES = {
     "drawn_cutter": {
         "title": "Cutter from a drawing", "group": GROUP, "outputs": ["3d"], "build": drawn_cutter, "needs_folder": True,
         "about": "Turn a black line drawing into a cutter for cookies, modelling clay or ceramics, with a stamp that drops inside "
-                 "it to press the drawing in. Or a round with a name and words round the edge. With a screw-in handle.",
-        "fields": [CHOICE("shape", "Shape", "drawing", SHAPES),
+                 "it to press the drawing in. Or a banner, plaque, heart, star or other shape with your words, or a round with a name "
+                 "and words round the edge. With a screw-in or push-in handle.",
+        "fields": [CHOICE("shape", "Shape", "drawing", SHAPE_CHOICES),
                    when(F("picture", "Drawing (black lines on white)", "picture", "sample:bear"), shape=["drawing"]),
                    when(F("words", "Words round the edge", "text", "WE WISH YOU A MERRY CHRISTMAS"), shape=["round"]),
-                   when(F("name", "Name in the middle", "text", "THE SMITHS"), shape=["round"]),
-                   when(F("font", "Font", "font", "Luckiest Guy"), shape=["round"]),
+                   when(F("name", "Name or words in the middle", "text", "THE SMITHS"), shape=["round", "banner", "plaque"] + WORD_SHAPES),
+                   when(F("font", "Font", "font", "Luckiest Guy"), shape=["round", "banner", "plaque"] + WORD_SHAPES),
                    CHOICE("material", "What you're cutting", "cookies", {"cookies": "Cookies (dough about 6 mm)", "clay": "Modelling clay (about 2 mm)",
                                                                       "ceramics": "Ceramics (clay about 4 mm)"}),
                    CHOICE("make", "Make", "set", {"set": "A cutter and a stamp that drops inside it", "imprint": "A cutter that presses the drawing in too",
@@ -726,7 +847,8 @@ TEMPLATES = {
                    CHECK("pair", "A mirrored pair (a left and a right, for earrings)", False),
                    when(CHECK("hole", "A hole for hanging (pendants, earrings, ornaments)", False), make=["imprint", "cutter", "stamp"]),
                    when(MM("hole_mm", "Hanging hole", 2.5, 1.5, 6, step=0.5), hole=[True]),
-                   when(CHECK("handle", "A handle that screws into the back (most people just press the flat back)", False), make=["set", "imprint", "stamp"]),
+                   when(CHECK("handle", "A handle for the back (most people just press the flat back)", False), make=["set", "imprint", "stamp"]),
+                   when(CHOICE("handle_kind", "The handle", "screw", {"screw": "Screws in (a thread)", "push": "Pushes in (a square peg)"}), handle=[True]),
                    when(CHECK("fix_thin", "Thicken lines that are too thin to print", True), make=["set", "imprint", "stamp"]),
                    SLOT("slot", "Back colour", 2), SLOT("edge_slot", "Cutting edge and lines colour", 1),
                    when(SLOT("handle_slot", "Handle colour", 2), make=["set", "imprint", "stamp"])]},

@@ -248,14 +248,21 @@ def _build_loop(first=None):
     while True:
         path = project.recipe_path(S.project) if S.project else None
         name = S.project
+        if path is None and first is None:                   # nothing to build (a new model that couldn't be read)
+            with S.lock:
+                S.building, S.dirty = False, False
+            return
         try:
             if first is not None:
                 job, first = first, None
-                job()
+                try:
+                    job()
+                finally:
+                    name = S.project                         # (a new project that failed to open is no project)
                 path = project.recipe_path(S.project)
-                name = S.project
+            S.stamp = _stamp(path)           # noted before anything can fail, or a broken recipe rebuilds for ever
             recipe.record_calibration(path)
-            stamp = _stamp(path)
+            S.stamp = stamp = _stamp(path)
             out = project.build(path, progress=_say)
             if S.project != name:                    # another project was opened while this one built: throw this away
                 raise _Superseded()
@@ -333,11 +340,13 @@ def open_project(name: str, build=True):
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")
 # changes that don't belong to one project (new projects, opening one, fonts, calibration...): the project check skips them
 NOT_PROJECT = ("/api/open", "/api/new", "/api/new_clay", "/api/new_maker", "/api/new_design", "/api/new_door", "/api/new_part",
-               "/api/fonts", "/api/chatgpt/test", "/api/fal/key", "/api/calibrate", "/api/reveal", "/api/ready_part", "/api/design/import",
-               "/api/fit", "/api/kit_save")
+               "/api/fonts", "/api/chatgpt/test", "/api/chatgpt/accounts", "/api/fal/key", "/api/calibrate", "/api/reveal", "/api/ready_part", "/api/design/import",
+               "/api/fit", "/api/kit_save", "/api/rename", "/api/duplicate", "/api/coach/plan", "/api/coach/ask", "/api/coach/look",
+               "/api/coach/sculpt", "/api/coach/blueprint", "/api/coach/target")
 # changes the page writes into the open project's recipe: undone if they would leave a recipe the reader refuses
 RECIPE_WRITES = ("/api/set", "/api/joint", "/api/maker", "/api/design", "/api/colors", "/api/edits", "/api/hollow", "/api/smooth",
-                 "/api/keyring", "/api/part", "/api/kit", "/api/door", "/api/add_part", "/api/delete_part", "/api/select")
+                 "/api/keyring", "/api/part", "/api/kit", "/api/door", "/api/add_part", "/api/delete_part", "/api/select",
+                 "/api/sculpt/paint_parts")
 
 
 def _host_ok(value):
@@ -517,7 +526,7 @@ def model():
         return {"kind": "maker", "project": S.project, "id": part["id"], "template": r["template"], "title": t["title"], "about": t["about"],
                 "outputs": t["outputs"], "output": r["output"], "settings": part["settings"], "notes": r["notes"], "warnings": r["warnings"],
                 "checklist": r["checklist"], "size": r["after"]["size"], "bed": S.resolved["printer"]["bed"], "built": r["jointed"] is not None,
-                "slots": r["slots"], "filaments": r.get("filaments") or colors.SLOT_COLORS, "geo": r.get("geo"),
+                "slots": r["slots"], "filaments": r.get("filaments") or colors.SLOT_COLORS, "geo": r.get("geo"), "handles": r.get("handles"),
                 "files": {**{k: name(out[k]) for k in ("stl", "3mf", "svg", "dxf", "checks_file")},
                           "plates": [{"title": pl["title"], "stl": name(pl["stl"]), "3mf": name(pl["3mf"])} for pl in r.get("plates") or []],
                           "extra": [{"file": name(e["file"]), "what": e["what"]} for e in r.get("extra") or []]},
@@ -530,6 +539,7 @@ def model():
                 "pieces": r["jointed"]["pieces"] if r["jointed"] else 0, "built": r["jointed"] is not None,
                 "print": name(out["print"]), "step": name(out["step"]), "checks_file": name(out["checks_file"]),
                 "prints": [name(f) for f in out.get("prints") or []], "fit_gap": design_fit_gap(),
+                "colour_file": name(out.get("3mf")), "colours": r.get("colour_slots") or [], "filaments": colors.SLOT_COLORS[:4],
                 "sizes": part.get("sizes") or {}, "sets": part.get("sets") or {}, "set": part.get("set"),
                 "size_values": r.get("size_values") or {},
                 "wiggles": r.get("wiggles") or {},
@@ -599,6 +609,7 @@ def model():
         "spine": None if not r.get("spine") else {k: v for k, v in r["spine"].items() if k != "joints"},
         "checks": r.get("checks", []),
         "joint_types": recipe.JOINT_TYPES,
+        "picture_prompts": _picture_prompts(),
         "checklist": r.get("checklist", []),
         "card": r["outputs"]["card"].name if r["outputs"].get("card") else None,
         "checks_file": r["outputs"]["checks_file"].name if r["outputs"].get("checks_file") else None,
@@ -1137,6 +1148,8 @@ async def new(request: Request):
             raise
 
     S.project = name
+    S.waiting = False
+    S.stamp = None
     S.result = None
     S.resolved = None
     S.problems = []
@@ -1218,12 +1231,158 @@ def _bake_clay(path, part, r, file, lo, hi, comment, triangles=None):
     if old.exists():
         old.replace(old.with_name(old.stem + "_spare.npz"))
     recipe.set_sculpt(path, part["id"], None)
+    recipe.set_smooth(path, part["id"], 0)             # (already in the new clay: never smoothed twice)
     recipe.set_edits(path, part["id"], [])
     recipe.set_keyring(path, part["id"], None)
     if part.get("colors"):
         recipe.set_colors_off(path, part["id"])
     for jid, at in moves:
         recipe.update_joint(path, part["id"], jid, {"at": at})
+
+
+@app.get("/api/coach/status")
+async def coach_status():
+    """Who the sculpting coach can use: ChatGPT, the local AI or just its lessons."""
+    from starlette.concurrency import run_in_threadpool
+    from . import sculpt_coach
+    who = await run_in_threadpool(sculpt_coach.helper)
+    L = sculpt_coach.lessons()
+    return {"by": who, "recipes": [{"id": r.get("id"), "title": r.get("title")} for r in L.get("recipes", [])],
+            "lessons": len(L.get("lessons", [])) + len(L.get("problems", []))}
+
+
+@app.post("/api/coach/plan")
+async def coach_plan(body: dict):
+    """A step plan for sculpting what they typed, each step naming a Sculpt studio control."""
+    from starlette.concurrency import run_in_threadpool
+    from . import sculpt_coach
+    try:
+        return await run_in_threadpool(sculpt_coach.plan, body.get("subject", ""), bool(body.get("ai", True)))
+    except ValueError as e:
+        return _fail(str(e))
+
+
+@app.post("/api/coach/ask")
+async def coach_ask(body: dict):
+    """An answer to a sculpting question."""
+    from starlette.concurrency import run_in_threadpool
+    from . import sculpt_coach
+    try:
+        return await run_in_threadpool(sculpt_coach.ask, body.get("question", ""), str(body.get("subject", ""))[:160],
+                                       str(body.get("step", ""))[:160], bool(body.get("ai", True)))
+    except ValueError as e:
+        return _fail(str(e))
+
+
+@app.post("/api/coach/look")
+async def coach_look(body: dict):
+    """Look at a picture of the sculpt (a PNG or JPEG data link from the 3D view) and say what to do next. The picture
+    goes only to the helper in use (ChatGPT, or the local AI on this computer) and is deleted straight after."""
+    import base64
+    import re
+    import tempfile
+    from starlette.concurrency import run_in_threadpool
+    from . import sculpt_coach
+    m = re.match(r"data:image/(png|jpeg);base64,(.+)$", str(body.get("picture") or ""), re.S)
+    if not m:
+        return _fail("I couldn't get a picture of the sculpt. Try again.")
+    try:
+        data = base64.b64decode(m.group(2), validate=True)
+    except ValueError:
+        return _fail("I couldn't get a picture of the sculpt. Try again.")
+    if len(data) > 8_000_000:
+        return _fail("That picture is too big.")
+    pic = Path(tempfile.mkdtemp(prefix="articulator_coach_")) / f"sculpt.{'png' if m.group(1) == 'png' else 'jpg'}"
+    pic.write_bytes(data)
+    try:
+        return await run_in_threadpool(sculpt_coach.look, pic, str(body.get("subject", ""))[:160], str(body.get("step", ""))[:160])
+    except ValueError as e:
+        return _fail(str(e))
+    finally:
+        shutil.rmtree(pic.parent, ignore_errors=True)
+
+
+def _coach_pictures(links, folder, most=3, name="view"):
+    """Data-link pictures (PNG or JPEG) written to files in `folder`; ValueError with a plain sentence if one is bad."""
+    import base64
+    import re
+    files = []
+    for n, link in enumerate(links[:most]):
+        m = re.match(r"data:image/(png|jpeg);base64,(.+)$", str(link or ""), re.S)
+        try:
+            data = base64.b64decode(m.group(2), validate=True) if m else b""
+        except ValueError:
+            data = b""
+        if not data or len(data) > 8_000_000:
+            raise ValueError("I couldn't get pictures of the sculpt. Try again.")
+        files.append(folder / f"{name}{n + 1}.{'png' if m.group(1) == 'png' else 'jpg'}")
+        files[-1].write_bytes(data)
+    return files
+
+
+@app.post("/api/coach/blueprint")
+async def coach_blueprint(body: dict):
+    """The coach plans every big shape of the toy at once (from the target picture if there is one); the page builds it."""
+    import tempfile
+    from starlette.concurrency import run_in_threadpool
+    from . import sculpt_coach
+    folder = Path(tempfile.mkdtemp(prefix="articulator_coach_"))
+    try:
+        target = _coach_pictures([body["target"]], folder, 1, "target") if body.get("target") else []
+        views = _coach_pictures(body["views"], folder, 3, "built") if isinstance(body.get("views"), list) else []
+        previous = body.get("previous") if isinstance(body.get("previous"), dict) else None
+        frames = body.get("frames") if isinstance(body.get("frames"), dict) else None
+        steps = body.get("steps") if isinstance(body.get("steps"), list) else []
+        steps = [{k: str(s.get(k, ""))[:300] for k in ("title", "how")} for s in steps[:30] if isinstance(s, dict)]
+        height = max(20.0, min(200.0, float(body.get("height") or 60))) if isinstance(body.get("height"), (int, float)) else 60.0
+        return await run_in_threadpool(sculpt_coach.blueprint, str(body.get("subject", ""))[:160], steps, target, height,
+                                       previous, views, frames)
+    except ValueError as e:
+        return _fail(str(e))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@app.post("/api/coach/target")
+async def coach_target(body: dict):
+    """A picture of how the finished toy should look (front and side), drawn by ChatGPT, for the coach to sculpt towards."""
+    import base64
+    from starlette.concurrency import run_in_threadpool
+    from . import chatgpt, sculpt_coach
+    subject = chatgpt.clean_subject(str(body.get("subject", ""))[:160])
+    if not subject:
+        return _fail("Say what you're making first.")
+    try:
+        png = await run_in_threadpool(chatgpt.draw, sculpt_coach.target_prompt(subject))
+    except ValueError as e:
+        return _fail(str(e))
+    return {"picture": "data:image/png;base64," + base64.b64encode(png).decode("ascii")}
+
+
+@app.post("/api/coach/sculpt")
+async def coach_sculpt(body: dict):
+    """One turn of the coach sculpting by itself: pictures of the sculpt (front, side, angle as PNG or JPEG data links),
+    the step and the clay's sizes in; what it will do and its moves out. The pictures go only to the helper in use and
+    are deleted straight after; the page makes the moves with the Sculpt studio's own tools."""
+    import tempfile
+    from starlette.concurrency import run_in_threadpool
+    from . import sculpt_coach
+    pics = body.get("pictures") if isinstance(body.get("pictures"), list) else []
+    folder = Path(tempfile.mkdtemp(prefix="articulator_coach_"))
+    try:
+        files = _coach_pictures(pics, folder)
+        target = _coach_pictures([body["target"]], folder, 1, "target")[0] if body.get("target") else None
+        if not files:
+            return _fail("I couldn't get pictures of the sculpt. Try again.")
+        step = body.get("step") if isinstance(body.get("step"), dict) else {}
+        step = {k: str(step.get(k, ""))[:400] for k in ("title", "how", "check")}
+        state = body.get("state") if isinstance(body.get("state"), dict) else {}
+        hist = [str(h)[:200] for h in (body.get("history") or [])[:20]] if isinstance(body.get("history"), list) else []
+        return await run_in_threadpool(sculpt_coach.sculpt_turn, files, str(body.get("subject", ""))[:160], step, state, hist, target)
+    except ValueError as e:
+        return _fail(str(e))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 @app.get("/api/sculpt/text_mesh")
@@ -1240,6 +1399,82 @@ def sculpt_text_mesh(text: str = "Hi", font: str = "Arial Black", size: float = 
     except Exception:                                          # noqa: BLE001 - a font that can't be read, say
         return _fail("I couldn't make those letters. Try another font or fewer letters.")
     return _pack(v, f)
+
+
+@app.post("/api/sculpt/outlines")
+def sculpt_outlines(body: dict):
+    """A piece made from two outlines drawn by hand: the front (x across, z up) and the side (y across, z up), each a
+    list of [across, up] points in mm. The front outline is pushed straight back and the side one straight across, and
+    only where they overlap is kept, like cutting a block out with a fret saw from two directions."""
+    from . import repair
+    import manifold3d
+    try:
+        front = [(float(a), float(b)) for a, b in body["front"]][:600]
+        side = [(float(a), float(b)) for a, b in body["side"]][:600]
+        if len(front) < 3 or len(side) < 3:
+            raise ValueError
+    except (TypeError, ValueError, KeyError):
+        return _fail("Draw both outlines first: the front and the side.")
+    try:
+        cs = manifold3d.CrossSection
+        fill = manifold3d.FillRule.Positive
+        f = cs([front], fill)
+        s = cs([side], fill)
+        if f.area() < 1e-3:
+            f = cs([front[::-1]], fill)
+        if s.area() < 1e-3:
+            s = cs([side[::-1]], fill)
+        deep = 4 * max(abs(c) for p in front + side for c in p) + 10
+        a = f.extrude(deep).translate((0.0, 0.0, -deep / 2)).rotate((90.0, 0.0, 0.0))
+        b = s.extrude(deep).translate((0.0, 0.0, -deep / 2)).rotate((90.0, 0.0, 90.0))
+        solid = a ^ b
+        if solid.is_empty() or solid.volume() < 0.5:
+            return _fail("Those outlines don't overlap. Draw them about the same height, both standing on the same line.")
+        bb = solid.bounding_box()
+        solid = solid.translate(tuple(-(bb[k] + bb[k + 3]) / 2 for k in range(3)))
+        solid = solid.refine_to_length(max(0.4, max(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2]) / 40))
+        v, fc = repair.from_manifold(solid)
+    except Exception:                                          # noqa: BLE001 - a scribble that crosses itself, say
+        return _fail("I couldn't make a shape from those outlines. Try drawing them again, without crossing over.")
+    return _pack(v, fc)
+
+
+@app.post("/api/sculpt/paint_parts")
+def sculpt_paint_parts(body: dict):
+    """Colour parts of the sculpture: strokes [{color, r, points}] (in the model's own space) added to the hand
+    painting, turning the colours on first if they are off. The model is rebuilt with them in a moment."""
+    path, part = _model_for_colors()
+    if path is None:
+        return part
+    try:
+        strokes = []
+        for s in body["strokes"][:40]:
+            pts = [[round(float(x), 2) for x in p[:3]] for p in s["points"]][:2000]
+            if pts:
+                strokes.append({"color": int(s["color"]), "r": round(min(20.0, max(0.3, float(s["r"]))), 2), "h": part["height"], "points": pts})
+    except (TypeError, ValueError, KeyError, IndexError):
+        return _fail("I couldn't read those colours.")
+    if not strokes:
+        return {"ok": True, "strokes": 0}
+    want = max(s["color"] for s in strokes)
+    now = part["colors"]
+    if now is None:
+        recipe.set_colors(path, part["id"], {"count": max(colors.DEFAULT_COUNT, min(colors.MAX_COLORS, want))})
+        count = max(colors.DEFAULT_COUNT, min(colors.MAX_COLORS, want))
+    else:
+        count = now["count"]
+    if want > count or min(s["color"] for s in strokes) < 1:
+        return _fail(f"This model has {count} colours: pick filament 1 to {count}, or add more in the Add colour step.")
+    file = part["file"].parent / f"{project.safe_name(part['id'])}_paint.json"
+    try:
+        old = json.loads(file.read_text(encoding="utf-8")).get("strokes", []) if file.exists() else []
+    except ValueError:
+        old = []
+    file.write_text(json.dumps({"strokes": old + strokes}), encoding="utf-8")
+    recipe.set_colors(path, part["id"], {"paint": file.name})
+    S.stamp = _stamp(path)
+    start_build()
+    return {"ok": True, "strokes": len(strokes), "count": count}
 
 
 @app.post("/api/sculpt/scene")
@@ -1411,9 +1646,15 @@ def design_fit_gap():
 
 
 @app.get("/api/model_mesh")
-def model_mesh(name: str = ""):
-    """A model to show on the shape board, standing on the bed in its own size."""
+def model_mesh(name: str = "", colours: int = 0):
+    """A model to show on the shape board, standing on the bed in its own size. With colours=1: the open shape board's
+    finished part instead, split into its colours (the extra byte per point is its filament number, less one)."""
     from . import models, repair
+    if colours:
+        c = (S.result or {}).get("colour_mesh") if (S.result or {}).get("kind") == "design" else None
+        if not c:
+            return Response(status_code=404)
+        return _pack(c["verts"], c["faces"], c["owner"])
     try:
         solid = models.load(name, _maker_folder())
     except (ValueError, repair.RepairFailed) as e:
@@ -1511,6 +1752,168 @@ def pictures_list():
     return {"pictures": [f.name for f in names], "usage": chatgpt.usage()}
 
 
+@app.get("/api/library")
+def library_list():
+    """The picture library: every picture from every project, newest first, then the examples."""
+    from . import chatgpt, library
+    return {"pictures": library.entries(S.project), "usage": chatgpt.usage(), "project": S.project or ""}
+
+
+@app.get("/api/model_library")
+def model_library_list():
+    """The model library: models you added to any project, every 3D project's finished model, and the samples."""
+    from . import library
+    return {"models": library.model_entries(S.project), "project": S.project or ""}
+
+
+@app.get("/api/model_library/thumb")
+def model_library_thumb(id: str = ""):
+    from . import library
+    try:
+        data = library.model_thumb(id)
+    except Exception:                                           # noqa: BLE001  (a model that can't be read just has no picture)
+        data = None
+    if not data:
+        return _fail("No picture of that model.", 404)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.post("/api/model_library/use")
+def model_library_use(body: dict):
+    from . import library
+    folder = _maker_folder()
+    if folder is None:
+        return _fail("Open a tool first.")
+    try:
+        return {"ok": True, "name": library.use_model(body.get("id", ""), folder)}
+    except (ValueError, OSError) as e:
+        return _fail(str(e) if isinstance(e, ValueError) else "I couldn't copy that model in.")
+
+
+@app.post("/api/model_library/rename")
+def model_library_rename(body: dict):
+    from . import library
+    try:
+        return {"ok": True, "title": library.rename_model(body.get("id", ""), body.get("title", ""))}
+    except (ValueError, OSError) as e:
+        return _fail(str(e) if isinstance(e, ValueError) else "I couldn't rename that model.")
+
+
+@app.post("/api/model_library/remove")
+def model_library_remove(body: dict):
+    from . import library
+    try:
+        library.remove_model(body.get("id", ""))
+        return {"ok": True}
+    except (ValueError, OSError) as e:
+        return _fail(str(e) if isinstance(e, ValueError) else "I couldn't remove that model.")
+
+
+SNAPS = project.ROOT / "cache" / "snaps"          # a little picture of each project, for the Home page (not in the project's folder)
+
+
+def _snap_file(name: str):
+    import re as _re
+    return SNAPS / f"{name}.jpg" if name and _re.fullmatch(r"[A-Za-z0-9_\-]+", name) else None
+
+
+@app.get("/api/projects_overview")
+def projects_overview():
+    """Your projects for the Home page: newest first, with what each one is and whether it has a picture."""
+    import re as _re
+    from . import makers
+    out = []
+    for name in project.list_projects():
+        path = project.recipe_path(name)
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")[:6000]
+            when = path.stat().st_mtime
+        except OSError:
+            continue
+        out_dir = project.PROJECTS / name / "output"
+        try:
+            if out_dir.exists():
+                when = max([when] + [f.stat().st_mtime for f in out_dir.iterdir() if f.is_file()][:200])
+        except OSError:
+            pass
+        kind = (_re.search(r"^\s*-?\s*type:\s*(\w+)", text, _re.M) or [None, ""])[1]
+        tpl = (_re.search(r"^\s*template:\s*(\w+)", text, _re.M) or [None, ""])[1]
+        if kind == "maker" and tpl in makers.TEMPLATES:
+            what = makers.TEMPLATES[tpl]["title"]
+        else:
+            what = {"mesh": "3D model", "design": "My own shape", "door": "Door test", "maker": "Made from a tool"}.get(kind, "Project")
+        snap = _snap_file(name)
+        out.append({"name": name, "title": name.replace("_", " "), "what": what, "when": when,
+                    "template": tpl if kind == "maker" and tpl in makers.TEMPLATES else "",
+                    "snap": bool(snap and snap.exists())})
+    out.sort(key=lambda p: -p["when"])
+    return {"projects": out, "open": S.project or ""}
+
+
+@app.get("/api/project_snap")
+def project_snap_get(name: str = ""):
+    snap = _snap_file(name)
+    if snap is None or not snap.exists():
+        return _fail("No picture of that project yet.", 404)
+    return FileResponse(snap, headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/project_snap")
+async def project_snap_put(request: Request):
+    """A picture of the open project's 3D view, taken by the page after it is built."""
+    snap = _snap_file(S.project or "")
+    data = await request.body()
+    if snap is None or not data or len(data) > 2 * 1024 * 1024 or data[:3] != b"\xff\xd8\xff":
+        return _fail("That isn't a picture of the project.")
+    SNAPS.mkdir(parents=True, exist_ok=True)
+    snap.write_bytes(data)
+    return {"ok": True}
+
+
+@app.get("/api/library/thumb")
+def library_thumb(id: str = ""):
+    """A small picture for a library tile."""
+    from fastapi.responses import Response
+    from . import library
+    data = library.thumb(id)
+    if data is None:
+        return _fail("I couldn't find that picture.", 404)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.post("/api/library/use")
+def library_use(body: dict):
+    """Use a library picture in the open tool: it is copied into this project if it came from another one."""
+    from . import library
+    folder = _maker_folder()
+    if folder is None:
+        return _fail("Open a tool first.")
+    try:
+        return {"ok": True, "name": library.use(body.get("id", ""), folder)}
+    except (ValueError, OSError) as e:
+        return _fail(str(e) if isinstance(e, ValueError) else "I couldn't copy that picture in.")
+
+
+@app.post("/api/library/rename")
+def library_rename(body: dict):
+    from . import library
+    try:
+        return {"ok": True, "title": library.rename(body.get("id", ""), body.get("title", ""))}
+    except (ValueError, OSError) as e:
+        return _fail(str(e) if isinstance(e, ValueError) else "I couldn't rename that picture.")
+
+
+@app.post("/api/library/remove")
+def library_remove(body: dict):
+    """Take a picture out of the library (it is moved aside, never deleted; refused while its project uses it)."""
+    from . import library
+    try:
+        library.remove(body.get("id", ""))
+        return {"ok": True}
+    except (ValueError, OSError) as e:
+        return _fail(str(e) if isinstance(e, ValueError) else "I couldn't remove that picture.")
+
+
 @app.post("/api/chatgpt/test")
 async def chatgpt_test():
     """Check Codex is here and signed in with ChatGPT (no picture is made)."""
@@ -1518,6 +1921,50 @@ async def chatgpt_test():
     from . import chatgpt
     st = await run_in_threadpool(chatgpt.status)
     return {**st, "usage": chatgpt.usage()}
+
+
+@app.get("/api/chatgpt/accounts")
+async def chatgpt_accounts():
+    """The ChatGPT accounts Articulator can use, which one is in use, and whether each is signed in."""
+    from starlette.concurrency import run_in_threadpool
+    from concurrent.futures import ThreadPoolExecutor
+    from . import chatgpt
+    book = chatgpt.accounts()
+
+    def check_all():
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            return list(pool.map(lambda a: chatgpt.status(a["id"]), book["accounts"]))
+    states = await run_in_threadpool(check_all)
+    return {"current": book["current"], "accounts": [{**a, "ok": st.get("ok", False), "text": st.get("text", "")}
+                                                     for a, st in zip(book["accounts"], states)]}
+
+
+@app.post("/api/chatgpt/accounts")
+async def chatgpt_account_change(body: dict):
+    """Add, use, rename, remove or sign in a ChatGPT account (sign-in happens in Codex's own window and the browser)."""
+    from starlette.concurrency import run_in_threadpool
+    from . import chatgpt
+    what, acct = str(body.get("action", "")), str(body.get("id", ""))
+    try:
+        if what == "add":
+            a = chatgpt.add_account(str(body.get("name", "")))
+            return {"ok": True, "account": a, "text": await run_in_threadpool(chatgpt.sign_in, a["id"])}
+        if what == "use":
+            a = chatgpt.use_account(acct)
+            st = await run_in_threadpool(chatgpt.status, acct)
+            return {"ok": True, "account": a, "text": f"Pictures will now use {a['name']}. " + ("" if st["ok"] else st["text"])}
+        if what == "rename":
+            return {"ok": True, "account": chatgpt.rename_account(acct, str(body.get("name", "")))}
+        if what == "remove":
+            await run_in_threadpool(chatgpt.remove_account, acct)
+            return {"ok": True, "text": "That account is signed out of Articulator and forgotten."}
+        if what == "signin":
+            return {"ok": True, "text": await run_in_threadpool(chatgpt.sign_in, acct)}
+    except ValueError as e:
+        return _fail(str(e))
+    except OSError:
+        return _fail("I couldn't start Codex's sign-in. Close any Codex windows and try again.")
+    return _fail("I didn't understand that.")
 
 
 @app.get("/api/fal")
@@ -1628,10 +2075,22 @@ async def fal_collect(body: dict | None = None):
 
 
 @app.get("/api/looks")
-def looks_list(template: str = ""):
-    """The looks a tool's ChatGPT box offers: [{"id", "name", "for"}], the usual one first."""
+def looks_list(template: str = "", field: str = "picture"):
+    """The looks a tool's ChatGPT box offers: [{"id", "name", "for"}], the usual one first. A tool's second picture box
+    (a head on a body has one for the body) has looks of its own."""
     from . import looks
-    return {"audience": looks.audience(template), "looks": [{k: look[k] for k in ("id", "name", "for")} for look in looks.for_tool(template)]}
+    key = looks.key_for(template, field)
+    return {"audience": looks.audience(key), "looks": [{k: look[k] for k in ("id", "name", "for")} for look in looks.for_tool(key)]}
+
+
+@app.get("/api/picture_prompt")
+def picture_prompt(template: str = "", field: str = "picture", look: str = "", subject: str = ""):
+    """The whole prompt a tool's ChatGPT box would send (the words and the look), to copy into ChatGPT's website or any
+    picture maker."""
+    from . import chatgpt, looks
+    style = looks.prompt_for(looks.key_for(template, field), look or None) or chatgpt.STYLE
+    words = chatgpt.clean_subject(subject)
+    return {"prompt": (f"{words}. {style}" if words else style)}
 
 
 @app.post("/api/chatgpt/picture")
@@ -1650,7 +2109,7 @@ async def chatgpt_picture(body: dict):
     style = None
     r = S.result
     if r is not None and r.get("kind") == "maker":
-        style = looks.prompt_for(r.get("template"), body.get("look"))            # the tool's own look, the one picked
+        style = looks.prompt_for(looks.key_for(r.get("template"), body.get("field") or "picture"), body.get("look"))   # the tool's own look
     start = None
     if body.get("start_from"):
         start = puzzle.picture_path(body.get("start_from"), folder)
@@ -1922,7 +2381,7 @@ def ready_part(body: dict):
     """The shapes of one ready-made part, made from the sizes typed. The page puts them on the board."""
     from . import ready
     try:
-        return {"shapes": ready.make(body.get("id"), body.get("values") or {})}
+        return {"shapes": ready.make(body.get("id"), body.get("values") or {}), "note": ready.note(body.get("id"), body.get("values") or {})}
     except ValueError as e:
         return _fail(str(e))
 
@@ -2001,8 +2460,8 @@ def design_set(body: dict):
             if float(s.get("round") or 0) > 0 and kind not in design.NO_ROUNDING:
                 item["round"] = round(min(100.0, float(s["round"])), 2)
                 item["edge"] = "bevel" if s.get("edge") == "bevel" else "round"
-                if s.get("edges") in design.EDGE_CHOICES:
-                    item["edges"] = s["edges"]
+                if s.get("edges") in design.EDGE_CHOICES and (kind == "box" or s["edges"] not in design.BOX_EDGES):
+                    item["edges"] = s["edges"]            # (one edge by name, like "top front", is for a box)
             if s.get("id") is not None:
                 item["id"] = int(s["id"])
             for flag in ("off", "free", "overlap"):
@@ -2010,6 +2469,8 @@ def design_set(body: dict):
                     item[flag] = True
             if item.get("overlap"):
                 item["hole"] = False
+            if s.get("colour") and not item["hole"] and 1 < int(s["colour"]) <= design.COLOURS:      # a filament number; 1 isn't written
+                item["colour"] = int(s["colour"])
             if s.get("tilt"):
                 item["tilt"] = [round(float(v) % 360, 2) for v in s["tilt"]][:2]
                 if len(item["tilt"]) != 2:
@@ -2027,8 +2488,18 @@ def design_set(body: dict):
                         item["repeat"]["gap2"] = round(float(rp.get("gap2") or rp.get("gap") or 25), 2)
                 if rp["kind"] == "ring" and rp.get("about") is not None:
                     item["repeat"]["about"] = int(rp["about"])
+                if rp["kind"] == "path":                  # copies along a drawing's line
+                    if rp.get("along") is not None:
+                        item["repeat"]["along"] = int(rp["along"])
+                    for flag in ("closed", "follow"):
+                        if rp.get(flag):
+                            item["repeat"][flag] = True
+                    if float(rp.get("gap") or 0) > 0:     # a set gap between copies instead of how many
+                        item["repeat"]["gap"] = round(min(design.LARGEST_MM, max(design.SMALLEST_GAP_MM, float(rp["gap"]))), 2)
             if item["hole"] and s.get("only") is not None:
-                item["only"] = int(s["only"])
+                only = design.only_value(s["only"])        # one shape's id, or a list of ids
+                if only is not None:
+                    item["only"] = only
             if float(s.get("shell") or 0) > 0:
                 item["shell"] = round(min(50.0, max(0.4, float(s["shell"]))), 2)
                 item["open"] = s.get("open") if s.get("open") in design.OPENINGS else "top"
@@ -2327,6 +2798,126 @@ async def open_(request: Request):
     return {"ok": True}
 
 
+def _move_project(old: str, new: str, copy: bool):
+    """Rename (or copy) a project's folder, its recipe file and the recipe's own "project:" line, and its Home picture.
+    Model files inside the folder are named in the recipe relative to the folder, so they keep working."""
+    import re as _re
+    src, dst = project.PROJECTS / old, project.PROJECTS / new
+    if copy:
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("output"))     # the copy's print files are made again
+    else:
+        src.rename(dst)
+    (dst / f"{old}.yaml").rename(dst / f"{new}.yaml")
+    path = dst / f"{new}.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(_re.sub(r"(?m)^project:\s*\S+", f"project: {new}", text, count=1), encoding="utf-8")
+    old_snap, new_snap = _snap_file(old), _snap_file(new)
+    if old_snap is not None and new_snap is not None and old_snap.exists():
+        (shutil.copy2 if copy else shutil.move)(old_snap, new_snap)
+
+
+def _free_name(base: str) -> str:
+    name, n = base, 2
+    while (project.PROJECTS / name).exists():
+        name, n = f"{base}_{n}", n + 1
+    return name
+
+
+@app.post("/api/rename")
+async def rename_(request: Request):
+    """Give a project a new name (its folder, recipe and Home picture all follow)."""
+    body = await request.json()
+    old, title = str(body.get("name") or ""), str(body.get("title") or "").strip()
+    if old not in project.list_projects():
+        return _fail("I can't find that project.", 404)
+    if S.building or S.finding:
+        return JSONResponse({"error": "I'm still busy making it. Rename it when it has finished."}, status_code=409)
+    if not title:
+        return _fail("Type a name first.")
+    new = project.safe_name(title[:60])
+    if new == old:
+        return {"ok": True, "project": old}
+    if (project.PROJECTS / new).exists():
+        return _fail(f"You already have a project called “{new.replace('_', ' ')}”. Pick another name.")
+    was_open = S.project == old
+    try:
+        _move_project(old, new, copy=False)
+    except OSError:
+        return _fail("I couldn't rename it. Close any File Explorer or Notepad window showing that project, then try again.")
+    if was_open:
+        open_project(new)
+    elif _load_settings().get("last_project") == old:
+        _save_settings(last_project=new)
+    return {"ok": True, "project": new}
+
+
+@app.post("/api/duplicate")
+async def duplicate_(request: Request):
+    """A copy of a project to try something different, opened straight away. The original is not changed."""
+    old = str((await request.json()).get("name") or "")
+    if old not in project.list_projects():
+        return _fail("I can't find that project.", 404)
+    if S.building or S.finding:
+        return JSONResponse({"error": "I'm still busy making it. Duplicate it when it has finished."}, status_code=409)
+    new = _free_name(project.safe_name(old + "_copy"))
+    try:
+        _move_project(old, new, copy=True)
+    except OSError:
+        shutil.rmtree(project.PROJECTS / new, ignore_errors=True)
+        return _fail("I couldn't make the copy. Is the disk full?")
+    open_project(new)
+    return {"ok": True, "project": new}
+
+
+PRINT_KINDS = {".3mf": ("3MF", "Keeps the colours: open it in your slicer"), ".stl": ("STL", "The shape only, in one colour"),
+               ".svg": ("SVG", "For the laser: red cut, blue score, black engrave"), ".dxf": ("DXF", "For the laser, if your program prefers DXF"),
+               ".obj": ("OBJ", "The shape, for other 3D programs"), ".pdf": ("PDF", "A sheet to print on paper")}
+
+
+def _print_file(name: str):
+    """A file in the open project's output folder, by its name only (never a path)."""
+    if not S.project or not name or name != Path(name).name or Path(name).suffix.lower() not in PRINT_KINDS:
+        return None
+    f = project.PROJECTS / S.project / "output" / name
+    return f if f.is_file() else None
+
+
+@app.get("/api/print_files")
+def print_files():
+    """The open project's print files, for the cards on the Files step."""
+    out = []
+    folder = project.PROJECTS / S.project / "output" if S.project else None
+    if folder is not None and folder.is_dir():
+        files = sorted((f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in PRINT_KINDS),
+                       key=lambda f: (list(PRINT_KINDS).index(f.suffix.lower()), f.name))
+        for f in files[:40]:
+            kind, what = PRINT_KINDS[f.suffix.lower()]
+            out.append({"name": f.name, "kind": kind, "what": what, "bytes": f.stat().st_size})
+    return {"project": S.project or "", "files": out}
+
+
+@app.get("/api/print_file")
+def print_file_get(name: str = ""):
+    """Save a copy of one print file (the browser puts it in Downloads, or asks where)."""
+    f = _print_file(name)
+    if f is None:
+        return _fail("That file isn't there any more. Go back to Make and change something to make it again.", 404)
+    return FileResponse(f, filename=f"{S.project}_{f.name}", media_type="application/octet-stream")
+
+
+@app.post("/api/show_print_file")
+async def show_print_file(request: Request):
+    """Open File Explorer with this print file picked out."""
+    f = _print_file(str((await request.json()).get("name") or ""))
+    if f is None:
+        return {"ok": False}
+    try:
+        subprocess.Popen(["explorer.exe", "/select,", str(f)])
+    except OSError:
+        return {"ok": False}
+    return {"ok": True}
+
+
 def _model_for_colors():
     """The recipe entry of the model being looked at, for a change to its colours: (path, part) or a refusal."""
     if not S.project or S.result is None or S.result.get("kind") in ("door", "part", "design", "maker"):
@@ -2485,6 +3076,8 @@ async def set_(request: Request):
             # keep the model the same real size: its new height is whichever side now points up
             size = S.result["after"]["size"]
             flat = part["repair"]["flatten_bottom"]
+            if not isinstance(flat, (int, float)):               # auto: about what it shaved
+                flat = 0.0
             new_h = {"x": size[1], "y": size[0], "z": size[2]}[body["turn"]]
             changes["height"] = round(float(new_h) - (flat if body["turn"] != "z" else 0), 1)
     if isinstance(body.get("repair"), dict):
@@ -2502,6 +3095,11 @@ async def set_(request: Request):
             recipe.turn_joints(path, part["id"], repair.QUARTER[body["turn"]].tolist())
         start_build()
     return {"ok": True}
+
+
+def _picture_prompts():
+    from . import chatgpt
+    return {"flexi_critter": chatgpt.STYLES["flexi_critter"], "mini_flexi": chatgpt.STYLES["mini_flexi"]}
 
 
 def _fail(text, code=400):
@@ -2563,11 +3161,33 @@ async def joint(request: Request):
             if along is not None and along not in recipe.SPINE_ALONG:
                 return _fail("I don't know that spine direction.")
             kind = body.get("kind")
-            if kind is not None and kind != "auto" and kind not in recipe.JOINT_TYPES:
-                return _fail("That joint type isn't built yet.")
-            recipe.set_spine(path, part_id, n, along, kind)
+            if kind is not None and kind != "auto" and kind not in recipe.SPINE_TYPES:
+                return _fail("That joint type can't go along a body by itself.")
+            figure = body.get("figure")
+            recipe.set_spine(path, part_id, n, along, kind, figure=None if figure is None else bool(figure))
             start_build()
             return {"ok": True}
+        if action == "figure":                          # a mini flexi figure: lie it face up, flatten its back, flexi joints at neck and waist
+            part = _current_part(resolved)
+            changes = {"repair": {"flatten_bottom": "back"}}
+            said = "Mini flexi figure: "
+            if size[2] > max(size[0], size[1]):         # it stands up: lay it on its back, head towards the back of the bed
+                old = repair.orientation_matrix(part["up"], part["front"])
+                up = part["front"]
+                front = part["up"][1:] if part["up"].startswith("-") else "-" + part["up"]
+                changes["up"], changes["front"] = up, front
+                changes["height"] = round(float(size[1]), 1)       # the same real size: its depth is now its height
+                if part["joints"]:
+                    turn = repair.orientation_matrix(up, front) @ old.T
+                    recipe.turn_joints(path, part_id, np.round(turn).tolist())
+                said += "I laid it on its back with its head towards the back of the bed, "
+            else:
+                said += "it already lies flat, so I kept it as it is, "
+            recipe.update(path, part_id, changes)
+            recipe.set_spine(path, part_id, 2, "front-to-back", "flexi", figure=True)
+            start_build()
+            return {"ok": True, "said": said + "cut its back flat so its hands, neck and waist lie on the bed (Flatten bottom: back), "
+                                           "and put flexi joints at the neck and the waist. Check the joints' notes when it has built."}
         if action == "limbs":                           # find the legs and the head yourself, and put a joint at each
             from starlette.concurrency import run_in_threadpool
             from . import limbs
@@ -2734,6 +3354,10 @@ async def joint(request: Request):
                 changes["type"] = given["type"]
                 if given["type"] != "hinge" and (now or {}).get("swing", 0) > recipe.BALL_SWING_MOST:
                     changes["swing"] = None                 # a knee's big bend doesn't carry over to a ball
+            if "belly" in given:
+                if given["belly"] not in recipe.JOINT_BELLY:
+                    return _fail("A flexi joint's belly is open or closed.")
+                changes["belly"] = None if given["belly"] == "open" else "closed"
             if "bends" in given:
                 if given["bends"] not in recipe.JOINT_BENDS:
                     return _fail("A hinge folds back (a knee), front (an elbow) or out to the side (a shoulder).")
@@ -2851,6 +3475,103 @@ async def reveal(request: Request):
     except Exception:
         return {"ok": False}
     return {"ok": True}
+
+
+# ----------------------------------------------------------------------------
+# The slicer helper, step (a): open the print file in a slicer already on this computer (app/slicer.py). Never slices,
+# never installs anything, never sends anything to a printer.
+# ----------------------------------------------------------------------------
+def _print_file_choices():
+    """The open project's print files, best first: a colour 3MF (a maker's, the plate's, the one-plate colour file, the
+    painted colours), then the plain print files."""
+    r = S.result or {}
+    out = r.get("outputs") or {}
+    got = [out.get("3mf")]
+    got += [pl.get("3mf") for pl in r.get("plates") or []]
+    got += [pl.get("file3mf") for pl in (S.plate or {}).get("plates") or []]
+    got.append((S.solo or {}).get("file"))
+    if isinstance(out.get("colors"), dict):
+        got.append(out["colors"].get("file"))
+    got += [out.get("print"), *(out.get("prints") or []), out.get("flexi"), out.get("all_parts"), out.get("stl"), r.get("saved_stl")]
+    return [g for g in got if g]
+
+
+@app.get("/api/slicer")
+def slicer_info():
+    """Which slicer the "Open in the slicer" button would use (None when none is installed)."""
+    from . import slicer
+    found = slicer.find_slicers()
+    return {"slicer": found[0]["name"] if found else None, "all": [f["name"] for f in found]}
+
+
+@app.post("/api/slicer/open")
+def slicer_open():
+    """Open the open project's print file (the 3MF with its colours when there is one) in the best slicer found."""
+    from . import slicer
+    if not S.project:
+        return {"ok": False, "say": "Open a project first."}
+    if (S.result or {}).get("kind") == "maker" and S.result.get("output") == "laser":
+        return {"ok": False, "say": "These are laser cutting files, so they go to your laser software, not a 3D printing slicer."}
+    path = slicer.pick_file(_print_file_choices(), project.PROJECTS / S.project / "output")
+    if path is None:
+        return {"ok": False, "say": "There is no print file yet. Let the model finish building, then try again."}
+    return slicer.open_in_slicer(path)
+
+
+@app.post("/api/slicer/time")
+def slicer_time():
+    """The slicer helper, step (b): Bambu Studio's (or OrcaSlicer's) own print time and grams for the open project's
+    print file, from a quiet slice of a copy (app/slicer.py). Never breaks: with no answer the rough guess stands."""
+    from . import bedfit, slicer
+    keep = " The rough guess on the Check step still stands."
+    try:
+        r = S.result or {}
+        if not S.project:
+            return {"ok": False, "say": "Open a project first."}
+        if r.get("kind") == "maker" and r.get("output") == "laser":
+            return {"ok": False, "say": "These are laser cutting files, so there is no print time for them."}
+        using = slicer.quiet_slicer()
+        if using is None:
+            return {"ok": False, "say": "This needs Bambu Studio or OrcaSlicer on this computer (both are free)." + keep}
+        plates = [pl.get("3mf") for pl in r.get("plates") or [] if pl.get("3mf") and Path(pl["3mf"]).is_file()]
+        one = slicer.pick_file(_print_file_choices(), project.PROJECTS / S.project / "output")
+        files = plates[:12] if len(plates) > 1 else ([one] if one else [])
+        if not files:
+            return {"ok": False, "say": "There is no print file yet. Let the model finish building, then try again."}
+        bed, printer = ((S.resolved or {}).get("printer") or {}).get("bed") or (256.0, 256.0, 256.0), None
+        settings = (r.get("part") or {}).get("settings") if r.get("kind") == "maker" else None
+        if isinstance(settings, dict) and settings.get("bed_size"):       # a big toy's own bed choice
+            bed = bedfit.choose(settings, bed)
+            printer = str(settings["bed_size"]) if str(settings["bed_size"]) in bedfit.PRINTERS else None
+        got = slicer.quiet_slice(files, bed, printer)
+        if got is None:
+            return {"ok": False, "say": f"{using['name']} couldn't work this one out (it may be too big for its printers, or "
+                                        "it took too long)." + keep}
+        return {"ok": True, **got}
+    except Exception:
+        return {"ok": False, "say": "That didn't work this time." + keep}
+
+
+@app.post("/api/paint_guide")
+def paint_guide_make(body: dict | None = None):
+    """A paint-by-numbers guide (PDF and a PNG picture of it) in the open project's output folder, for a print in one
+    light colour that is painted by hand (app/paint_guide.py). Never breaks: anything it can't do is said in plain words."""
+    try:
+        from . import paint_guide
+        if not S.project:
+            return {"ok": False, "say": "Open a project first."}
+        if S.building:
+            return {"ok": False, "say": "I'm still building. Try again in a moment."}
+        folder = project.PROJECTS / S.project / "output"
+        got = paint_guide.for_project(S.result, S.project, folder)
+        if got.get("ok") and (body or {}).get("open", True):
+            try:
+                os.startfile(folder / got["file"])
+            except Exception:                                      # noqa: BLE001 - made, just not opened
+                pass
+        return got
+    except Exception:                                              # noqa: BLE001
+        return {"ok": False, "say": "I couldn't make the paint guide this time. Nothing was changed."}
 
 
 # ----------------------------------------------------------------------------

@@ -50,9 +50,9 @@ def box_with_lid(v):
     w, d, h, wall = v["width"], v["depth"], v["height"], v["wall"]
     g = float(calibrate.current()["fit"])
     lid_t, lip = 2.0, 4.0
-    out = [_shape("box", (w, d, h), (0, 0, 0), round=1.0, edge="round"),
-           _shape("box", (w - 2 * wall, d - 2 * wall, h), (0, 0, wall), hole=True)]
-    x = w + 10                                                # the lid prints beside the box, lip up
+    out = [_shape("box", (w, d, h), (0, 0, 0), round=1.0, edge="round", id=1),
+           _shape("box", (w - 2 * wall, d - 2 * wall, h), (0, 0, wall), hole=True, only=1, id=2)]   # (cuts the box only, so the
+    x = w + 10                                                # lid can be put on to try the fit) the lid prints beside the box, lip up
     out.append(_shape("box", (w, d, lid_t), (x, 0, 0), apart=True, round=0.8, edge="round"))
     lip_w, lip_d = w - 2 * wall - 2 * g, d - 2 * wall - 2 * g
     out.append(_shape("box", (lip_w, lip_d, lip), (x, 0, lid_t - 0.4), apart=True))
@@ -81,9 +81,10 @@ def wheel_and_axle(v):
     dia, thick, axle = v["diameter"], v["thickness"], v["axle"]
     spin = float(calibrate.current()["axle"])                # room to turn freely (your axle gap)
     hub = axle + 8
-    out = [_shape("cylinder", (dia, dia, thick), (0, 0, 0), round=min(1.5, thick / 4), edge="round"),
-           _shape("cylinder", (hub, hub, thick + 3), (0, 0, 0)),
-           _shape("cylinder", (axle + 2 * spin, axle + 2 * spin, thick + 5), (0, 0, -1), hole=True)]
+    out = [_shape("cylinder", (dia, dia, thick), (0, 0, 0), round=min(1.5, thick / 4), edge="round", id=1),
+           _shape("cylinder", (hub, hub, thick + 3), (0, 0, 0), id=2),
+           _shape("cylinder", (axle + 2 * spin, axle + 2 * spin, thick + 5), (0, 0, -1), hole=True, only=[1, 2], id=3)]   # (cuts the
+    # wheel's disc and hub only, so the axle can be put through to try the fit)
     length = thick + 3 + 2 * 4
     out.append(_shape("cylinder", (axle, axle, length), (dia / 2 + axle + 10, 0, 0), apart=True))
     for n in range(2):                                        # end caps that push on to keep the wheel on
@@ -115,6 +116,35 @@ def jar(v):
             _shape("cylinder", (inside, inside, H + neck), (0, 0, wall), hole=True),
             _shape("cylinder", (D, D, neck + 2.4), (lid_x, 0, 0), apart=True, round=1.0, edge="round"),
             _shape("thread", (Dt, Dt, neck + 1), (lid_x, 0, 2.4), hole=True, pitch=P)]
+
+
+def nut_and_bolt(v):
+    """A bolt with a six-sided head (and a hex-key socket under it) and a nut that screws onto it, both with printable
+    45-degree threads. The bolt prints standing on its head, the nut flat beside it; the thread's room comes from your
+    push fit (cad_extras.thread_gap), never from the size."""
+    D, L, P = v["diameter"], v["length"], v["pitch"]
+    hand = {"hand": "left"} if v["left"] else {}
+    head = round(D * 1.6, 2)                                  # across the head's flats
+    hh = round(max(4.0, D * 0.6), 2)                          # head height
+    bevel = round(min(1.5, D * 0.1), 2)
+    out = [_shape("hexagon", (head, head, hh), (0, 0, 0), round=bevel, edge="bevel", id=1),
+           _shape("thread", (D, D, L), (0, 0, round(hh - 0.5, 2)), pitch=P, id=2, **hand)]
+    if v["socket"]:                                           # a hex key turns it; the socket opens on the bed side
+        key = round(D * 0.5, 2)
+        out.append(_shape("hexagon", (key, key, round(hh * 0.6, 2)), (0, 0, -0.01), hole=True, only=1, id=3))
+    if v["nut"]:
+        x = round(head + 10, 2)
+        nh = round(max(5.0, D * 0.8), 2)
+        out += [_shape("hexagon", (head, head, nh), (x, 0, 0), round=bevel, edge="bevel", apart=True, id=4),
+                _shape("thread", (D, D, round(nh + 1, 2)), (x, 0, -0.5), hole=True, pitch=P, only=4, id=5, **hand)]
+    return out
+
+
+def nut_and_bolt_note(v):
+    return (f"The bolt prints standing on its head and the nut lies flat beside it, both with no support. The thread leaves "
+            f"your printer's fit gap plus 0.15 mm all round, so the nut turns by hand"
+            f"{'; it is left-handed, so it tightens anticlockwise' if v['left'] else ''}. A {v['diameter'] * 0.5:g} mm hex key fits the socket"
+            f"{'' if v['socket'] else ' (turned off)'}.")
 
 
 def _gap(kind):
@@ -262,6 +292,184 @@ def slider(v):
             _shape("hexagon", (round(F + 2 * gs, 2), round(F + 2 * gs, 2), cl + 2), (-cl / 2 - 1, 0, F / 2), tilt=[90.0, 0.0], turn=90.0, hole=True, only=4, id=5)]
 
 
+# ----------------------------------------------------------------------------
+# More ready-made parts: gears that mesh, a magnet pocket, a wall hook
+# ----------------------------------------------------------------------------
+GEAR_ANGLE = 20.0                                             # the slope of a tooth's side (the usual one for gears)
+GEAR_POINTS = 440                                             # the most points a gear's outline may have (a drawing holds 500)
+
+
+def gear_play():
+    """The room between two meshing teeth, each side, in mm: your push fit plus 0.1 (0.25 with the book's 0.15), so printed
+    teeth roll past each other instead of gripping. It never grows with the gear."""
+    return round(max(0.2, _gap("fit") + 0.1), 3)
+
+
+def gear_distance(teeth_a, teeth_b, tooth):
+    """How far apart the middles of two meshing gears sit: half of all their teeth, times the tooth size."""
+    return round(float(tooth) * (int(teeth_a) + int(teeth_b)) / 2.0, 3)
+
+
+_GEARS = {}
+
+
+def gear_points(teeth, tooth, play):
+    """The outline of a spur gear, round its middle, as points (a gap between two teeth faces along +x).
+
+    The teeth are cut the way real gears are: a straight-sided cutter tooth is rolled past the blank and whatever it
+    sweeps is taken away, which leaves true involute sides (and, on small gears, the little undercut at the root that
+    lets the other gear's tips pass). Each side is then trimmed by half of `play`, so two gears made this way, the
+    standard distance apart, turn together with `play` mm between the teeth on each side."""
+    import manifold3d
+    CS = manifold3d.CrossSection
+    z, m = int(teeth), float(tooth)
+    key = (z, round(m, 3), round(float(play), 3))
+    if key in _GEARS:
+        return _GEARS[key]
+    al = math.radians(GEAR_ANGLE)
+    r, pitch, slope = m * z / 2.0, math.pi * m, math.tan(al)
+    ra = r + m
+    out = None
+    # the outline is moved in by eps, then tidied to within eps (so it is never fatter than the true gear); gears with
+    # many teeth start with a bigger eps, to fit in the points a drawing can hold
+    for eps in [e for e in (0.015, 0.02, 0.03, 0.04, 0.06) if e >= (0.015 if z <= 16 else 0.02 if z <= 22 else 0.03)]:
+        w0 = pitch / 4 + max(0.0, play / 2 - eps) / math.cos(al)
+        lo, hi = -1.25 * m, 1.3 * m
+        cutter = CS([[(r + lo, -(w0 + lo * slope)), (r + hi, -(w0 + hi * slope)), (r + hi, w0 + hi * slope), (r + lo, w0 + lo * slope)]])
+        reach = math.sqrt(ra * ra - (r + lo) ** 2) + w0 + 0.5
+        steps = int(math.ceil(reach / 0.08))
+        swept = CS.batch_boolean([cutter.translate((0.0, reach * i / steps)).rotate(-math.degrees(reach * i / steps / r))
+                                  for i in range(-steps, steps + 1)], manifold3d.OpType.Add).simplify(0.003)
+        gaps = CS.batch_boolean([swept.rotate(360.0 * k / z) for k in range(z)], manifold3d.OpType.Add)
+        gear = (CS.circle(ra, 720) - gaps).offset(-eps, manifold3d.JoinType.Round, 2.0, 32).simplify(eps)
+        rings = gear.to_polygons()
+        ring = max(rings, key=len)
+        out = [[round(float(x), 2), round(float(y), 2)] for x, y in ring]
+        out = [q for i, q in enumerate(out) if q != out[i - 1]]
+        if len(out) <= GEAR_POINTS:
+            break
+    _GEARS[key] = out
+    return out
+
+
+def _drawing(points, height, at, **more):
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return {"shape": "drawing", "mode": "pull", "points": [[round(float(x), 2), round(float(y), 2)] for x, y in points],
+            "size": [round(max(xs) - min(xs), 2), round(max(ys) - min(ys), 2), round(float(height), 2)],
+            "at": [round(float(v), 2) for v in at], "turn": 0.0, "hole": False, **more}
+
+
+def _gear_sizes(v):
+    za, zb = int(round(v["teeth_a"])), int(round(v["teeth_b"]))
+    return za, zb, float(v["tooth"]), gear_distance(za, zb, v["tooth"])
+
+
+def gears(v):
+    """Two gears that mesh, lying flat side by side, and a plate with two pegs exactly the right distance apart: drop the
+    gears on the pegs and they turn each other. The distance is cut into the plate."""
+    za, zb, m, a = _gear_sizes(v)
+    thick, axle = v["thickness"], v["axle"]
+    spin = _gap("axle")                                       # room to turn freely on the peg (your axle gap)
+    play = gear_play()
+    ra, rb = m * za / 2 + m, m * zb / 2 + m
+    hole = round(axle + 2 * spin, 2)
+    xb = round(ra + rb + 6, 2)                                # the second gear lies beside the first
+    out = [_drawing(gear_points(za, m, play), thick, (0, 0, 0), apart=True, id=1),
+           _shape("cylinder", (hole, hole, thick + 2), (0, 0, -1), hole=True, only=1, id=2),
+           _drawing(gear_points(zb, m, play), thick, (xb, 0, 0), apart=True, id=3),
+           _shape("cylinder", (hole, hole, thick + 2), (xb, 0, -1), hole=True, only=3, id=4)]
+    # the plate, in front of the gears: two pegs, each on a low step the gear rides on, and the distance cut into it
+    step, step_h, plate_t = axle + 6, 1.2, 3.0
+    words = f"{a:g} mm apart"
+    W, D = round(a + step + 8, 2), round(step + 4 + 10, 2)
+    py = round(-(max(ra, rb) + 8 + D / 2), 2)                 # the plate's middle
+    px = round(xb / 2 - a / 2, 2)                             # the first peg
+    peg_y = round(py + D / 2 - 2 - step / 2, 2)
+    letters = _letters_that_fit(words, 5.0, W - 8)
+    out.append(_shape("box", (W, D, plate_t), (round(xb / 2, 2), py, 0), round=1.0, edge="round", edges="upright", id=5))
+    nid = 6
+    for x in (px, round(px + a, 2)):
+        out.append(_shape("cylinder", (step, step, step_h), (x, peg_y, plate_t - 0.01), id=nid)); nid += 1
+        out.append(_shape("cylinder", (axle, axle, round(step_h + thick + 1.5, 2)), (x, peg_y, plate_t - 0.01),
+                          round=min(0.6, axle / 6), edge="bevel", edges="top", id=nid)); nid += 1
+    out.append(_shape("text", (letters, letters, 1.1), (round(xb / 2, 2), round(py - D / 2 + 6, 2), plate_t - 0.6), text=words,
+                      font=design.DEFAULT_FONT, hole=True, only=5, id=nid))
+    return out
+
+
+def gears_note(v):
+    za, zb, m, a = _gear_sizes(v)
+    turns = f"{round(max(za, zb) / min(za, zb), 2):g}"
+    small, big = ("first", "second") if za <= zb else ("second", "first")
+    ratio = "They turn at the same speed." if za == zb else f"The {small} gear turns {turns} times for each turn of the {big} one."
+    return (f"The pegs are {a:g} mm apart (middle to middle): that is where gears with {za} and {zb} teeth of size {m:g} mesh. "
+            f"{ratio} Print the gears flat, then drop them on the pegs.")
+
+
+MAGNET_POKE = 1.6                                             # a little hole under the magnet, to push it back out with a pin
+
+
+def magnet_sizes(v):
+    """(block across, block height, how high the pocket's floor is, how deep the pocket is) for a magnet pocket."""
+    D, T = float(v["across"]), float(v["thick"])
+    deep = round(T + 0.2, 2)                                  # a little deeper than the magnet, so it sits just below the face
+    floor = 0.8 if v.get("closed") else 2.0
+    height = round(floor + deep + (0.6 if v.get("closed") else 0.0), 2)
+    return round(max(12.0, D + 7), 2), height, floor, deep
+
+
+def magnet_pocket(v):
+    """A small block with a pocket for a round magnet, sized with your push fit so the magnet presses in: open at the top,
+    or closed in (pause the print, drop the magnet in, and the last layers cover it). Two blocks, to hold together.
+    A little hole underneath lets a pin push the magnet back out (and means a closed pocket is never a sealed bubble,
+    which the board's build would fill in)."""
+    block, height, floor, deep = magnet_sizes(v)
+    hole = round(v["across"] + 2 * _gap("fit"), 2)             # the magnet plus your push fit all round
+    out, nid = [], 1
+    for n in range(2 if v["two"] else 1):
+        x = round(n * (block + 8), 2)
+        out.append(_shape("box", (block, block, height), (x, 0, 0), round=1.0, edge="round", edges="upright", id=nid, **({"apart": True} if n else {})))
+        out.append(_shape("cylinder", (hole, hole, deep + (0.0 if v["closed"] else 1.0)), (x, 0, floor), hole=True, only=nid, id=nid + 1))
+        out.append(_shape("cylinder", (MAGNET_POKE, MAGNET_POKE, floor + 1.5), (x, 0, -1), hole=True, only=nid, id=nid + 2))
+        nid += 3
+    return out
+
+
+def magnet_note(v):
+    block, height, floor, deep = magnet_sizes(v)
+    ends = " Check which way the magnets pull before you fix them in, so the two blocks hold together instead of pushing apart." if v["two"] else ""
+    if v["closed"]:
+        return (f"Pause the print when it is {floor + deep:g} mm tall, drop the magnet into its pocket, then carry on: the last layers "
+                f"close it in. (A dab of glue stops the magnet jumping up to the nozzle.){ends}")
+    return (f"Press the magnet into the pocket after printing; it sits just below the top face. The little hole underneath is for "
+            f"pushing it back out with a pin.{ends}")
+
+
+HOOK_SCREW = "M4"
+
+
+def hook(v):
+    """A wall hook with two countersunk screw holes. It prints lying on its side (the J shape is a drawing pulled up), so
+    the layers run along the hook, the strong way, and nothing needs support."""
+    wide, reach, t = v["width"], v["reach"], v["thickness"]
+    lip = round(max(10.0, reach * 0.5), 2)                    # how far the tip comes back up
+    y1 = round(lip + 12, 2)                                   # the screws sit above the tip, where a screwdriver reaches
+    y2 = round(y1 + max(20.0, wide), 2)
+    tall = round(y2 + 10, 2)
+    pts = [(0, 0), (reach + t, 0), (reach + t, lip), (reach, lip), (reach, t), (t, t), (t, tall), (0, tall)]
+    cx, cy = (reach + t) / 2, tall / 2
+    out = [_drawing([(x - cx, y - cy) for x, y in pts], wide, (0, 0, 0), round=round(min(t * 0.4, 2.5), 2), id=1)]
+    for n, y in enumerate((y1, y2)):                          # each screw goes in from the front of the back plate, towards the wall
+        out.append({**_shape("screw", (6, 6, t), (round(-cx, 2), round(y - cy, 2), round(wide / 2, 2)), screw=HOOK_SCREW,
+                             head="countersunk", hole=True, id=2 + n), "tilt": [0.0, 90.0]})
+    return out
+
+
+def hook_note(v):
+    return (f"It prints lying on its side, the strong way for a hook. The two holes take {HOOK_SCREW} countersunk screws; "
+            "click a hole on the board to change the screw.")
+
+
 def _f(key, label, default, lo=None, hi=None, kind="mm", step=1):
     return {"key": key, "label": label, "kind": kind, "default": default, "min": lo, "max": hi, "step": step}
 
@@ -306,6 +514,29 @@ READY = {
             "make": jar,
             "fields": [_f("diameter", "Jar across", 60, 30, 200), _f("height", "Jar height", 50, 15, 200), _f("wall", "Wall", 2.4, 1.6, 6, step=0.2),
                        _f("pitch", "Thread pitch", 3, 2, 6, step=0.5)]},
+    "gears": {"title": "Gears that mesh", "about": "Two gears that turn each other, and a plate with two pegs exactly the right distance apart. "
+                       "The pegs sit half of all the teeth, times the tooth size, apart (12 and 20 teeth of size 2: 32 mm); it is cut into the plate.",
+              "make": gears, "note": gears_note,
+              "fields": [_f("teeth_a", "Teeth on the first gear", 12, 10, 30, kind="number"), _f("teeth_b", "Teeth on the second gear", 20, 10, 30, kind="number"),
+                         _f("tooth", "Tooth size (2 = small, 3 = chunky)", 2, 2, 3, kind="number", step=0.5),
+                         _f("thickness", "Gear thickness", 6, 3, 20), _f("axle", "Peg thickness", 6, 4, 12, step=0.5)]},
+    "magnet": {"title": "Magnet pocket", "about": "A small block with a pocket a round magnet presses into, using your printer's fit gap. "
+                         "Common magnets are 5 x 2, 6 x 2, 6 x 3, 8 x 3 and 10 x 3 mm. Closed in: pause the print 1 mm above the magnet's "
+                         "thickness (3 mm up for a 2 mm magnet), drop the magnet in, and carry on.",
+               "make": magnet_pocket, "note": magnet_note,
+               "fields": [_f("across", "Magnet across", 6, 2, 30, step=0.5), _f("thick", "Magnet thickness", 2, 1, 10, step=0.5),
+                          _f("closed", "Closed in (pause the print to drop the magnet in)", False, kind="check"),
+                          _f("two", "Two blocks that hold together", True, kind="check")]},
+    "bolt": {"title": "Nut and bolt", "about": "A bolt with a six-sided head and a nut that screws onto it, with printable threads. "
+                     "Good for toys that come apart, wheels and stands.",
+             "make": nut_and_bolt, "note": nut_and_bolt_note,
+             "fields": [_f("diameter", "Thread across", 12, 8, 30), _f("length", "Bolt length (under the head)", 30, 10, 120),
+                        _f("pitch", "Thread pitch", 2.5, 2, 5, step=0.5), _f("nut", "A nut too", True, kind="check"),
+                        _f("socket", "A hex-key socket in the head", True, kind="check"),
+                        _f("left", "Left-handed (tightens anticlockwise)", False, kind="check")]},
+    "hook": {"title": "Wall hook", "about": "A hook for the wall with two countersunk screw holes. It prints lying on its side, the strong way, with no support.",
+             "make": hook, "note": hook_note,
+             "fields": [_f("width", "Width", 20, 10, 80), _f("reach", "How far it sticks out", 25, 10, 80), _f("thickness", "Thickness", 5, 3, 10, step=0.5)]},
 }
 
 
@@ -313,11 +544,7 @@ def catalogue():
     return [{"id": k, "title": r["title"], "about": r["about"], "fields": r["fields"]} for k, r in READY.items()]
 
 
-def make(part_id, values):
-    """The shapes of a ready-made part, standing round the middle of the bed. ValueError for an unknown part."""
-    r = READY.get(str(part_id))
-    if r is None:
-        raise ValueError("I don't know that ready-made part.")
+def _values(r, values):
     v = {}
     for f in r["fields"]:
         x = (values or {}).get(f["key"], f["default"])
@@ -328,7 +555,26 @@ def make(part_id, values):
         else:
             try:
                 x = float(x)
+                if x != x:                                    # (an empty box on the page arrives as not-a-number)
+                    raise ValueError
             except (TypeError, ValueError):
                 x = float(f["default"])
             v[f["key"]] = min(f["max"], max(f["min"], x))
-    return r["make"](v)
+    return v
+
+
+def make(part_id, values):
+    """The shapes of a ready-made part, standing round the middle of the bed. ValueError for an unknown part."""
+    r = READY.get(str(part_id))
+    if r is None:
+        raise ValueError("I don't know that ready-made part.")
+    return r["make"](_values(r, values))
+
+
+def note(part_id, values):
+    """Something worth saying about a part made with these sizes (how far apart the gears' pegs are, when to pause the
+    print for a closed-in magnet), or '' if there is nothing to add."""
+    r = READY.get(str(part_id))
+    if r is None or not r.get("note"):
+        return ""
+    return r["note"](_values(r, values))

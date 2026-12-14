@@ -26,6 +26,10 @@ CRUMB_MM3 = 2.0          # pieces smaller than this are crumbs, not parts of the
 APART = 0.6              # neighbouring joints stay at least this fraction of the even spacing apart...
 APART_MM = 8.5           # ...and never closer than this: the smallest ball (4 mm) plus its walls, neck root and gap
 TALL = 1.5               # a model this many times taller than it is long gets an up-and-down spine
+# a mini flexi figure lies face up with its head towards the back of the bed: where its neck and waist are, as shares of
+# its length from the top of the head (a chibi figure's head is big, so the neck is a third of the way down or more)
+FIGURE_SPOTS = (("Neck", 0.22, 0.48), ("Waist", 0.52, 0.70))
+FIGURE_APART = 0.25      # the neck and waist joints stay at least this share of the figure's length apart (each needs its own body)
 
 
 def choose_direction(size, along="auto"):
@@ -190,7 +194,41 @@ def test_cut(solid, body, at, axis, thickness=0.8, swing=20.0):
     return len(pieces)
 
 
-def place(solid, body, size, n, min_width, along="auto", manual=(), kind="ball", min_wide=0.0):
+def _figure_spots(solid, body, stations, s, tangents, min_width, min_wide, taken, report):
+    """The neck and the waist of a figure lying face up with its head at the far end: the narrowest spot (side to side)
+    in each stretch, preferring one that a test cut splits cleanly."""
+    from . import joints as J
+    s0, s1 = float(s[0]), float(s[-1])
+    length = s1 - s0
+    report["asked"] = len(FIGURE_SPOTS)
+    out = []
+    for k, (label, f0, f1) in enumerate(FIGURE_SPOTS, 1):
+        lo, hi = s1 - f1 * length, s1 - f0 * length          # measured down from the head
+        apart = max(APART_MM, FIGURE_APART * length)
+        window = [i for i in range(len(stations)) if lo <= s[i] <= hi and all(abs(s[i] - t) >= apart for t in taken)]
+        if any(lo <= t <= hi for t in taken):
+            report["notes"].append(f"The {label.lower()} joint was left out because one of your own joints is already there.")
+            continue
+        ok = [i for i in window if 2 * stations[i]["r_in"] >= min_width and stations[i]["across"] >= min_wide]
+        if not ok:
+            report["notes"].append(f"The {label.lower()} joint was skipped: the body is too thin or too narrow there for a "
+                                   f"{'flexi' if min_wide else 'ball'} joint.")
+            continue
+        ok.sort(key=lambda i: stations[i]["across"])
+        best = next((i for i in ok[:TRIES] if test_cut(solid, body, np.array(stations[i]["centre"]), tangents[i]) == 2), ok[0])
+        at, axis = np.array(stations[best]["centre"]), tangents[best]
+        dist, _ = J.slice_radii(body, at, axis)
+        if not np.isfinite(dist).all():
+            report["notes"].append(f"The {label.lower()} joint was skipped: I couldn't measure the body there.")
+            continue
+        taken.append(float(s[best]))
+        out.append({"id": f"auto{k}", "number": k, "type": "ball", "at": [float(x) for x in at],
+                    "axis": [float(x) for x in axis], "auto": True, "label": label})
+    report["placed"] = len(out)
+    return out, report
+
+
+def place(solid, body, size, n, min_width, along="auto", manual=(), kind="ball", min_wide=0.0, figure=False):
     """Choose where N automatic joints go.
 
     solid      the repaired model (manifold3d)
@@ -200,6 +238,7 @@ def place(solid, body, size, n, min_width, along="auto", manual=(), kind="ball",
     manual     positions (mm) of the joints placed by hand: they win over automatic ones nearby
     kind       the joints' type, for the notes ("flexi" joints need much less thickness than balls)
     min_wide   how wide the body must be across, too (a flexi joint lies flat and needs room side to side)
+    figure     a figure lying face up, head towards the back: one joint at the neck and one at the waist (n is ignored)
     Returns (joints, report). Each joint is {"id", "number", "at", "axis", "auto": True}.
     """
     from . import joints as J
@@ -228,6 +267,8 @@ def place(solid, body, size, n, min_width, along="auto", manual=(), kind="ball",
         if s0 - 1 <= float(m @ d) <= s1 + 1 and np.linalg.norm(off) < stations[i]["r_out"]:
             taken.append(float(m @ d))
     own = list(taken)
+    if figure:
+        return _figure_spots(solid, body, stations, s, tangents, min_width, min_wide, taken, report)
     plain = [not st["crowded"] and (st["solid"] >= ROUND or (st["solid"] >= LUMPY and st["r_out"] <= REACH * max(st["r_in"], 1e-6)))
              for st in stations]                                # True where the slice is just trunk: no leg, ear or wing in it
     out = []

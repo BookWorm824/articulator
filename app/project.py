@@ -335,6 +335,9 @@ def joints_text(project, part, result) -> str:
     out += [f"{c}" for c in result.get("checks", [])] + ([""] if result.get("checks") else [])
     for j in result["joints"]:
         kind = {"snap": "snap-together ball joint", "flexi": "flexi hinge, printed in place",
+                "dome": "dome flexi: a big ball, printed in place", "spring": "spring: a springy middle, one piece",
+                "bobble": "bobble head: a head on a thin post, one piece",
+                "belt": f"belt waist, {j.get('belt', 'top')} edge: ball joint printed in place",
                 "hinge": f"{ {'back': 'knee', 'front': 'elbow', 'out': 'shoulder'}.get(j.get('bends', 'back'), 'knee') } hinge, printed in place"}.get(j["type"], "ball joint, printed in place")
         out.append(f"{j['id']}  ({kind}{', placed automatically' if j.get('auto') else ''})")
         if j["ok"] and j["type"] == "flexi":
@@ -343,6 +346,16 @@ def joints_text(project, part, result) -> str:
                     f"    hood roof          {j['roof']:g} mm thick over the tongue, bridging up to {j['roof_span']:g} mm",
                     f"    gap between halves {j['gap']:g} mm, bends about {j['swing']:g} degrees each way, side to side",
                     f"    body here          {j['body_width']:g} mm wide, {j['body_height']:g} mm thick; hood side walls {j['wall']:g} mm"]
+        elif j["ok"] and j["type"] == "spring":
+            out += [f"    slots              {j['slots']} slots {j['slot']:g} mm wide, cut from alternate sides, {j['span']:g} mm along the body",
+                    f"    strips             {j['beam']:g} mm thick between the slots" + ("  (chosen automatically)" if j["ball_auto"] else ""),
+                    f"    bend               about {j['swing']:g} degrees each way, side to side, and springs back",
+                    f"    body here          {j['body_width']:g} mm wide, {j['body_height']:g} mm thick"]
+        elif j["ok"] and j["type"] == "bobble":
+            out += [f"    post               {j['post_d']:g} mm thick, {j['post_len']:g} mm long, rooted in a well in the body" + ("  (chosen automatically)" if j["ball_auto"] else ""),
+                    f"    gap round the head {j['gap']:g} mm, on a 45-degree cone (no overhang steeper than 45 degrees)",
+                    f"    wobble             about {j['swing']:g} degrees each way when flicked",
+                    f"    neck here          {j['body_width']:g} mm across"]
         elif j["ok"] and j["type"] == "hinge":
             out += [f"    knuckles           {j['knuckle_d']:g} mm round: two outer ones {j['outer_knuckle']:g} mm thick on the upper part, "
                     f"a {j['middle_knuckle']:g} mm one on the lower part, {j['air']:g} mm air between",
@@ -364,6 +377,16 @@ def joints_text(project, part, result) -> str:
         else:
             out.append("    NOT BUILT")
         out += [f"    - {n}" for n in j["notes"]]
+        out.append("")
+    if any(j["ok"] and not j.get("snap") for j in result["joints"]):
+        out += ["How to print the moving joints",
+                "    - Print it at 100% size. Don't make it bigger or smaller in the slicer: the air gaps are measured for your",
+                "      printer and would shrink or grow with it. To change the size, change it in Articulator and save again.",
+                "    - It needs no supports. If your slicer adds some, make sure none go inside a joint (choose 'on the build plate",
+                "      only', or paint them away): a support inside a joint glues it solid.",
+                "    - Bend each joint gently a few times after printing to free it."]
+        if any(j["ok"] and j["type"] == "flexi" for j in result["joints"]):
+            out.append("    - Flexi joints print lying flat, the way the file is saved. Don't turn it over.")
         out.append("")
     return "\n".join(out)
 
@@ -395,7 +418,7 @@ def _write_joint_files(resolved, part, done, shapes, pieces, progress):
     out_dir.mkdir(exist_ok=True)
     j = done["jointed"]
     if len(done["parts"]) <= 1:                       # everything is locked together: one print that comes off the bed moving
-        progress("Saving the jointed model…")
+        progress("Saving your model with its joints…")
         trimesh.Trimesh(j["verts"], j["faces"], process=False).export(flexi)
         outputs["flexi"] = flexi
         listing.unlink(missing_ok=True)
@@ -425,21 +448,23 @@ def _write_joint_files(resolved, part, done, shapes, pieces, progress):
     # a small stand-alone sample to print first: the smallest ball (the hardest to print) and the biggest
     flexis = [i for i in built if i["type"] == "flexi"]
     hinges = [i for i in built if i["type"] == "hinge"]
-    built = [i for i in built if i["type"] not in ("flexi", "hinge")]
+    springs = [i for i in built if i["type"] == "spring"]
+    built = [i for i in built if i["type"] not in ("flexi", "hinge", "spring", "bobble")]
     by_size = sorted(built, key=lambda i: i["ball_d"])
     sampled = {i["id"] for i in (by_size[:1] + by_size[-1:] if by_size and by_size[0]["ball_d"] != by_size[-1]["ball_d"] else by_size[:1])}
     for n, info in enumerate(built, 1):
-        progress(f"Saving the CAD parts for joint {n} of {len(built)}…")
-        shape = shapes[info["id"]]
-        cad.save(shape.stud, cad_dir / f"{info['id']}_ball_and_neck")
-        cad.save(shape.socket_cutter, cad_dir / f"{info['id']}_socket_hollow")
-        cad.save(shape.gap_cutter, cad_dir / f"{info['id']}_cut_slice")
+        progress(f"Adding movement to your model (joint {n} of {len(built)})…")
+        name = info.get("shape_id", info["id"])
+        shape = shapes[name]
+        cad.save(shape.stud, cad_dir / f"{name}_ball_and_neck")
+        cad.save(shape.socket_cutter, cad_dir / f"{name}_socket_hollow")
+        cad.save(shape.gap_cutter, cad_dir / f"{name}_cut_slice")
         if info["id"] in sampled:
             more = {"gap": info["gap"], "swing": info["swing"], "mouth_offset": info["lip"] / 100}
             if info.get("snap"):
                 more["moat"] = info["groove"]
-            a, b, _ = known[info["type"]].sample(ball_d=info["ball_d"], clearance=info["clearance"], **more)
-            step, stl, _ = cad.save(cad.join(a, b), out_dir / f"sample_{info['id']}_ball{info['ball_d']:g}mm_gap{info['clearance']:g}mm")
+            a, b, _ = known["snap" if info.get("snap") else "ball"].sample(ball_d=info["ball_d"], clearance=info["clearance"], **more)
+            step, stl, _ = cad.save(cad.join(a, b), out_dir / f"sample_{info.get('shape_id', info['id'])}_ball{info['ball_d']:g}mm_gap{info['clearance']:g}mm")
             outputs["samples"].append(stl)
     if flexis:                                          # flexi joints: one short test bar with the narrowest joint, to try the fit
         from . import flexi as flexi_joint
@@ -450,6 +475,17 @@ def _write_joint_files(resolved, part, done, shapes, pieces, progress):
                                          swing=info["swing"], pin_d=None if info["ball_auto"] else info["pin_d"])
             path = out_dir / f"sample_{info['id']}_flexi_gap{info['air']:g}mm.stl"
             trimesh.Trimesh(*repair.from_manifold(a + b), process=False).export(path)
+            outputs["samples"].append(path)
+        except ValueError:
+            pass
+    if springs:                                         # springs: a test strip with three strip widths, to see which bends best
+        from . import morejoints
+        info = min(springs, key=lambda i: i["body_width"])
+        progress("Saving a spring test strip…")
+        try:
+            bar, _ = morejoints.spring_sample(info["clearance"], width=info["body_width"], height=info["body_height"])
+            path = out_dir / f"sample_{info['id']}_spring_1-2-3.stl"
+            trimesh.Trimesh(*repair.from_manifold(bar), process=False).export(path)
             outputs["samples"].append(path)
         except ValueError:
             pass
@@ -556,11 +592,18 @@ def build(path: str | Path, progress=lambda m: None, only_part: str | None = Non
 
         done["edits"], done["edit_notes"] = [], []
         if part.get("edits"):                           # slices and simple shapes: exact, hard-edged
-            progress("Slicing and adding shapes…")
+            progress("Adding your shapes…")
             items = [{**e, "at_mm": percent_to_mm(e["at"], done["after"]["size"])} for e in part["edits"]]
             done["verts"], done["faces"], done["flags"], done["edit_notes"] = edits.apply(done["verts"], done["faces"], done["flags"], items)
             done["edits"] = [{**it, "label": edits.describe(it)} for it in items]
 
+        if part.get("smooth"):                          # gentle smoothing that keeps its size (Taubin), before sculpting: the
+                                                            # page sends back the smoothed shape, so strokes go on top
+            import trimesh as _trimesh                      # (its own name: 'trimesh' is used further down this function)
+            progress("Smoothing it…")
+            tm = _trimesh.Trimesh(np.asarray(done["verts"], dtype=np.float64), np.asarray(done["faces"]), process=False)
+            _trimesh.smoothing.filter_taubin(tm, lamb=0.5, nu=-0.53, iterations=int(part["smooth"]) * 4)
+            done["verts"] = np.asarray(tm.vertices, dtype=np.float64)
         done["sculpt_base"] = np.array(done["verts"], dtype=np.float64)       # the model as it was before any sculpting
         done["sculpted"] = 0
         if part.get("sculpt"):                          # the brush strokes, made in the 3D view
@@ -576,12 +619,6 @@ def build(path: str | Path, progress=lambda m: None, only_part: str | None = Non
                 done["drop"] = low
                 done["verts"] = np.asarray(done["verts"], dtype=np.float64) - [0.0, 0.0, low]
 
-        if part.get("smooth"):                          # gentle smoothing that keeps its size (Taubin), before hollowing
-            import trimesh as _trimesh                      # (its own name: 'trimesh' is used further down this function)
-            progress("Smoothing it…")
-            tm = _trimesh.Trimesh(np.asarray(done["verts"], dtype=np.float64), np.asarray(done["faces"]), process=False)
-            _trimesh.smoothing.filter_taubin(tm, lamb=0.5, nu=-0.53, iterations=int(part["smooth"]) * 4)
-            done["verts"] = np.asarray(tm.vertices, dtype=np.float64)
         done["hollow_notes"] = []
         if part.get("hollow"):                          # hollowed out for printing (not with joints: they'd cut the walls)
             if part["joints"] or part["spine"]:
@@ -608,18 +645,25 @@ def build(path: str | Path, progress=lambda m: None, only_part: str | None = Non
                 placed, report = spine.place(solid, body, size, part["spine"]["n"],
                                              flexi_joint.MIN_THICK_MM if kind == "flexi" else recipe.joint_min_mm(resolved),
                                              part["spine"]["along"], manual=[j["at"] for j in wanted], kind=kind,
-                                             min_wide=flexi_joint.MIN_WIDE_MM if kind == "flexi" else 0.0)
+                                             min_wide=flexi_joint.MIN_WIDE_MM if kind == "flexi" else 0.0,
+                                             figure=bool(part["spine"].get("figure")))
                 for j in placed:
                     j["type"] = part["spine"]["type"]          # automatic joints follow the part's mode
                 wanted += placed
                 done["spine"] = {**report, "setting": part["spine"]["along"], "kind": part["spine"]["type"] if part["spine"].get("own_type") else "auto",
+                                 "figure": bool(part["spine"].get("figure")),
                                  "joints": [{"id": j["id"], "at": j["at"], "axis": j["axis"]} for j in placed]}
+            for j in wanted:                            # a belt's two balls snap in when the parts print separately
+                if j["type"] == "belt":
+                    j["_snap"] = part["mode"] == "assembly"
             pieces, infos, shapes = joints.apply(solid, done["verts"], done["faces"], wanted,
                                                  resolved["calibration"], resolved["printer"]["material"], progress)
             done["joints"] = infos
             if any(i["ok"] for i in infos):
                 v, f, owner = joints.merged(pieces)
                 groups = joints.parts(pieces, infos)
+                progress("Checking the joints don't touch…")
+                joints.touch_test(pieces, infos)
                 done["parts"] = describe_parts(pieces, groups, infos, part["file"].stem)
                 of_piece = {i: n for n, group in enumerate(groups) for i in group}
                 done["jointed"] = {"verts": v, "faces": f, "owner": owner, "pieces": len(pieces),
@@ -629,7 +673,7 @@ def build(path: str | Path, progress=lambda m: None, only_part: str | None = Non
                                                       + np.array([pieces[i].bounding_box() for i in g])[:, 3:].max(axis=0)) / 2]
                                                     for g in groups]}
                 done["checks"] = piece_checks(pieces, groups)
-        progress("Running the checks…")
+        progress("Checking it will print…")
         if done["jointed"] is None:                     # no joints (yet): the whole model is the one part
             pieces, groups = [repair.to_manifold(done["verts"], done["faces"])], [[0]]
         done["checklist"] = checks.run(done, resolved, pieces, groups)
@@ -663,7 +707,7 @@ def build(path: str | Path, progress=lambda m: None, only_part: str | None = Non
                            "samples": [], "folder": part["file"].parent / "output", "card": None, "checks_file": None}
         if write_files:
             done["outputs"] = _write_joint_files(resolved, part, done, shapes, pieces, progress)
-            progress("Saving the repaired model…")
+            progress("Saving the fixed model…")
             stem = part["file"].stem
             stl = part["file"].with_name(f"{stem}_repaired.stl")
             trimesh.Trimesh(done["verts"], done["faces"], process=False).export(stl)
@@ -724,7 +768,7 @@ def build(path: str | Path, progress=lambda m: None, only_part: str | None = Non
         if write_files and len(laid) == 1:
             solo["file"] = threemf.write(out_dir / f"{stem}_in_colour.3mf", colors.objects_for_3mf(laid[0]["colored"]), resolved["printer"]["bed"], title=stem)
     if resolved.get("kit") and only_part is None:
-        progress("Putting the kit together in the computer…")
+        progress("Putting the kit together…")
         spec = resolved["kit"]
         placed = kits.assembled(spec, results)
         shown = [m for _, m in placed]

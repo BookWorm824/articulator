@@ -421,7 +421,7 @@ TEMPLATES = {
         "about": "A name that wiggles: each letter is a chunky segment joined to the next by a pin that prints already in place.",
         "fields": [TEXT("MAX", label="Name"), FONT("Luckiest Guy"), MM("letter_mm", "Letter height", 30, 15, 80), MM("weight", "Fatten the letters", 0.6, 0, 3, step=0.1),
                    MM("border", "Outline round each letter", 2.5, 1, 6, step=0.5), MM("space", "Room to bend between letters", 4, 2, 10, step=0.5),
-                   MM("thick", "Thickness", 6, 4, 12, step=0.5), MM("letter_t", "Letters stand up", 1.2, 0.4, 4, step=0.2),
+                   MM("thick", "Thickness", 6, 4, 12, step=0.5), MM("letter_t", "Raised letter height", 1.2, 0.4, 4, step=0.2),
                    CHECK("two_colours", "Segments in two colours, turn about", True),
                    SLOT("slot", "Segment colour", 2), SLOT("slot2", "Second segment colour", 6), SLOT("letter_slot", "Letters colour", 1)]},
 }

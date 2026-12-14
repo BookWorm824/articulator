@@ -28,11 +28,22 @@ Each shape is a line in the recipe:
     flip:  which ways it is mirrored round its own middle: any of x (left-right), y (front-back), z (upside down)
     free:  yes on a model = its width and depth are set too (stretched), not just its height
     repeat: {kind: row | grid | ring, n, m, gap, gap2, about}: copies in a row (gap mm apart, to the right), a grid
-           (n across, m back) or a ring (n round the middle of the bed, or of shape `about`, turned to face out)
+           (n across, m back) or a ring (n round the middle of the bed, or of shape `about`, turned to face out);
+           or {kind: path, n, along, closed, follow}: n copies spaced evenly along the line of drawing `along` (the id
+           of a Drawing on the board), starting from this shape: from the drawing's first point to its last, or all
+           the way round its outline (closed: yes); follow: yes turns each copy the way the line is heading there.
+           With gap: <mm> instead of n, a copy stands every gap mm along the line, as many as fit (an open line keeps
+           the gap exactly and leaves what is left over at its end; all the way round, the copies are spread evenly,
+           never closer than the gap).
+           The drawing can be left out of the build (off: yes), so it is only a guide
     overlap: yes = the solid shapes it touches keep only their part inside it (shapes it doesn't touch are left alone)
-    only:  on a hole, the id of the one shape it cuts (otherwise it cuts every solid it touches)
+    only:  on a hole, the id of the one shape it cuts, or a list of ids ([1, 2]) to cut just those shapes (otherwise it
+           cuts every solid it touches)
     shell: hollow it, leaving walls this many mm thick; open: top | bottom | none (which face is left open)
-    edges: which edges 'round' softens: all | top | bottom | upright
+    edges: which edges 'round' softens: all | top | bottom | upright; or, on a box, just one edge by name: top front,
+           top back, top left, top right, bottom front, bottom back, bottom left, bottom right, front left, front right,
+           back left, back right (the last four are the upright corners; named as the box stands before it is turned,
+           tipped or flipped: front is towards you, y below 0)
     use:   sizes from the sizes panel: {w|d|h|x|y|z|turn|wall|round: a size's name or a sum like "width/2 + wall"}
     shape: split = a cutting line: the whole thing is cut into two separate parts there (at[2] high, tilted by tilt)
     shape: screw = a hole for a screw, size[2] deep from its top: screw (M2 to M6) and head (plain, countersunk, cap,
@@ -46,6 +57,9 @@ Each shape is a line in the recipe:
            moves moves together); the 'wiggle it' check turns or slides it to see how far it goes
     wrap:  on text or a picture, the id of a cylinder or tube it is bent round (it stands out size[2] mm from it, or is
            cut that deep into it as a hole; turn moves it round, at[2] up and down)
+    colour: which filament (1 to 4) a solid shape prints in on a colour printer (1 if not said; holes have none). Where
+           two colours overlap, the shape later in the list wins the overlap. A board with more than one colour also
+           saves <id>_colours.3mf: one body per colour per part, each on its filament number
 
 The board can keep named sizes ('sizes': width: 60, lid: width/2 ...), other size sets that change some of them
 ('sets': Small: {width: 40}) and which set is shown ('set'). Every set is saved as its own print file.
@@ -75,6 +89,34 @@ NO_FIT = ("text", "model", "screw", "thread", "picture", "snap")   # holes that 
 MESH_KINDS = ("model", "thread", "picture")     # made as meshes, not exact CAD (so no STEP file)
 
 
+def only_value(v):
+    """A hole's 'only' tidied: None (it cuts everything it touches), one id (a whole number), or a sorted list of two or
+    more ids. ValueError if it is neither a number nor a list of numbers."""
+    if v is None:
+        return None
+    if isinstance(v, (list, tuple, set)):
+        ids = sorted({int(x) for x in v if not isinstance(x, bool)})
+        return None if not ids else ids[0] if len(ids) == 1 else ids
+    if isinstance(v, bool):
+        raise ValueError("not an id")
+    return int(v)
+
+
+def cuts_only(s):
+    """The ids of the shapes a hole is told to cut (a set), or None when it cuts every solid it touches."""
+    v = s.get("only")
+    if v is None:
+        return None
+    if isinstance(v, (list, tuple, set)):
+        return {int(x) for x in v} or None
+    return {int(v)}
+
+
+def _cuts(s, t):
+    """Does hole s (told which shapes to cut) cut solid shape t?"""
+    return t.get("id") is not None and t.get("id") in cuts_only(s)
+
+
 def needs_mesh(s):
     return s["shape"] in MESH_KINDS or (s["shape"] == "text" and s.get("wrap") is not None)
 SMALLEST_MM, LARGEST_MM = 0.4, 400.0
@@ -83,11 +125,26 @@ USE_KEYS = ("w", "d", "h", "x", "y", "z", "turn", "wall", "round")
 TOPS = ("same", "circle", "square")
 PULLS = ("out", "in", "both")
 LOFT_POINTS = 96
-REPEATS = ("row", "grid", "ring")
+REPEATS = ("row", "grid", "ring", "path")
 MOST_COPIES = 200
-EDGE_CHOICES = ("all", "top", "bottom", "upright")
+SMALLEST_GAP_MM = 0.5        # the least a set gap between copies along a drawing can be
+# one edge of a box by name: where its middle is, as (left -1 / right +1, front -1 / back +1, bottom -1 / top +1), 0 = it runs that way
+BOX_EDGES = {"top front": (0, -1, 1), "top back": (0, 1, 1), "top left": (-1, 0, 1), "top right": (1, 0, 1),
+             "bottom front": (0, -1, -1), "bottom back": (0, 1, -1), "bottom left": (-1, 0, -1), "bottom right": (1, 0, -1),
+             "front left": (-1, -1, 0), "front right": (1, -1, 0), "back left": (-1, 1, 0), "back right": (1, 1, 0)}
+EDGE_CHOICES = ("all", "top", "bottom", "upright") + tuple(BOX_EDGES)
+ONE_EDGE_KEEP_MM = 0.4       # rounding one edge leaves at least this much of the faces beside it flat
 OPENINGS = ("top", "bottom", "none")
 MAIN_SET = "Standard"
+COLOURS = 4                  # filament numbers a shape can print in (the owner's printer holds four)
+THIN_COLOUR_MM = 0.8         # a bit of colour thinner than this (two lines of a 0.4 mm nozzle) won't print cleanly
+FIT_CLASH_MM3 = 1.0          # two parts sharing more space than this run into each other
+FIT_TOUCH_MM3 = 0.05         # a nudged part "touches" when it shares this much: a real patch, not one grazing point
+FIT_REACH_MM = 5.0           # how far a part is nudged each way to find what holds it in place
+FIT_FAR_MM = 2.5             # more room than this each side isn't a fit at all (a thing kept in a box): nothing is said
+FIT_MOST_PAIRS = 24          # the most pairs of parts looked at closely on one board
+CRUMB_MM3 = 3.0              # a loose bit of colour smaller than this is a crumb left by an overlap
+THIN_COLOUR_MM2 = 15.0       # this much thin skin (both faces counted) is worth a warning; less is the gaps between letters
 
 
 # ----------------------------------------------------------------------------
@@ -250,6 +307,23 @@ def expand(shapes, notes=None):
                 a = 2 * math.pi * k / n
                 copies.append((cx + x0 * math.cos(a) - y0 * math.sin(a) - float(s["at"][0]),
                                cy + x0 * math.sin(a) + y0 * math.cos(a) - float(s["at"][1]), 360.0 * k / n))
+        elif kind == "path":
+            line = by_id.get(rp.get("along")) if rp.get("along") is not None else None
+            if line is None or line is s or line.get("shape") != "drawing":
+                if notes is not None:
+                    notes.append(f"{NAMES.get(s['shape'], 'Shape')}: the drawing its copies follow is gone, so only the shape itself "
+                                 "is made. Pick a drawing for it under Copies in a pattern.")
+                copies = [(0.0, 0.0, 0.0)]
+            else:
+                pts, step = line_points(line), float(rp.get("gap") or 0)
+                if step > 0:                                # a set gap between copies: as many as fit along the line
+                    n = copies_for_gap(pts, step, bool(rp.get("closed")))
+                    if n > MOST_COPIES and notes is not None:
+                        notes.append(f"{NAMES.get(s['shape'], 'Shape')}: only the first {MOST_COPIES} of its {n} copies are made. "
+                                     "A bigger gap between copies needs fewer.")
+                spots = along_line(pts, min(n, MOST_COPIES), bool(rp.get("closed")), gap=step if step > 0 else None)
+                x0, y0, a0 = spots[0]
+                copies = [(x - x0, y - y0, (a - a0) % 360 if rp.get("follow") else 0.0) for x, y, a in spots]
         else:
             copies = [(0.0, 0.0, 0.0)]
         if len(copies) > MOST_COPIES:
@@ -259,6 +333,77 @@ def expand(shapes, notes=None):
         for dx, dy, dturn in copies:
             out.append({**base, "at": [float(s["at"][0]) + dx, float(s["at"][1]) + dy, float(s["at"][2])],
                         "turn": (float(s.get("turn") or 0) + dturn) % 360})
+    return out
+
+
+def line_points(s):
+    """A drawing's line as it lies on the board, seen from above: its points in the order they were drawn, flipped,
+    tipped and turned like the drawing itself, then moved to where it stands. [(x, y)] in mm."""
+    flip = str(s.get("flip") or "")
+    rx, ry = (float(v) for v in (s.get("tilt") or [0.0, 0.0]))
+    rot = _rotation(rx, ry, float(s.get("turn") or 0))
+    out = []
+    for q in (s.get("points") or [])[:MOST_POINTS]:
+        x, y = float(q[0]) * (-1 if "x" in flip else 1), float(q[1]) * (-1 if "y" in flip else 1)
+        out.append((float(s["at"][0]) + rot[0][0] * x + rot[0][1] * y, float(s["at"][1]) + rot[1][0] * x + rot[1][1] * y))
+    return out
+
+
+def _line_run(pts, closed):
+    """A line's points tidied (no point twice running; a closed one ends back at its start) and its length in mm."""
+    pts = [(float(x), float(y)) for x, y in pts]
+    pts = [q for i, q in enumerate(pts) if i == 0 or math.dist(q, pts[i - 1]) > 1e-9]
+    if closed and len(pts) > 2 and math.dist(pts[0], pts[-1]) < 1e-9:
+        pts = pts[:-1]
+    if len(pts) < 2:
+        return pts, 0.0
+    return pts, sum(math.dist(a, b) for a, b in zip(pts, pts[1:] + ([pts[0]] if closed else [])))
+
+
+def copies_for_gap(pts, gap, closed=False):
+    """How many copies stand along a line when they are `gap` mm apart (measured along the line), the first at its
+    start: an open line takes one more wherever a whole gap still fits; all the way round, as many as go round without
+    any two being closer than the gap. Always at least 1 (the shape itself)."""
+    gap = float(gap)
+    _, total = _line_run(pts, closed)
+    if gap <= 0 or total <= 0:
+        return 1
+    return max(1, int(total / gap + 1e-6)) if closed else int(total / gap + 1e-6) + 1
+
+
+def along_line(pts, n, closed=False, gap=None):
+    """n places spaced evenly along a line of points, measured along the line itself (so a curve made of many short
+    steps is followed all the way): [(x, y, the way the line is heading there in degrees)]. An open line has the first
+    place at its start and the last at its end; a closed one goes all the way round, back to the start, with the
+    places evenly round it. With `gap` (mm), an open line's places are that far apart from its start instead (n says
+    how many: see copies_for_gap); a closed line's are still spread evenly."""
+    pts = [(float(x), float(y)) for x, y in pts]
+    pts = [q for i, q in enumerate(pts) if i == 0 or math.dist(q, pts[i - 1]) > 1e-9]
+    if closed and len(pts) > 2 and math.dist(pts[0], pts[-1]) < 1e-9:
+        pts = pts[:-1]
+    n = max(1, int(n))
+    if len(pts) < 2:
+        return [(pts[0][0], pts[0][1], 0.0) if pts else (0.0, 0.0, 0.0)] * n
+    if closed:
+        pts = pts + [pts[0]]
+    run = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        run.append(run[-1] + math.dist(a, b))
+    total = run[-1]
+
+    def at(d):
+        d = d % total if closed else min(total, max(0.0, d))
+        i = min(len(pts) - 2, max(0, int(np.searchsorted(run, d, side="right")) - 1))
+        t = (d - run[i]) / max(run[i + 1] - run[i], 1e-12)
+        return pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t
+
+    near = min(0.5, total / 200.0)                          # the heading is taken a little way each side (half-way round a corner)
+    out = []
+    for k in range(n):
+        d = total * k / n if closed else (float(gap) * k if gap else total * k / (n - 1) if n > 1 else 0.0)
+        (xa, ya), (xb, yb) = at(d - near), at(d + near)
+        x, y = at(d)
+        out.append((x, y, math.degrees(math.atan2(yb - ya, xb - xa)) % 360))
     return out
 
 
@@ -482,6 +627,8 @@ def soften(part, s, notes=None):
     if r <= 0 or kind in NO_ROUNDING:
         return part
     w, d, h = (float(x) for x in s["size"])
+    if s.get("edges") in BOX_EDGES:
+        return soften_one_edge(part, s, r, notes) if kind == "box" else part
     thinnest = {"box": min(w, d, h), "ramp": min(w, d, h) * 0.5, "hexagon": min(w, h), "cylinder": min(w, h),
                 "cone": min(w / 2, h), "tube": min(float(s.get("wall") or WALL_MM), h)}[kind]
     most = thinnest / 2 - 0.05
@@ -516,6 +663,36 @@ def soften(part, s, notes=None):
     if notes is not None:
         notes.append(f"{NAMES[kind]}: its edges couldn't be rounded at that size, so they were left sharp.")
     return part
+
+
+def soften_one_edge(part, s, r, notes=None):
+    """Round (or bevel) just one edge of a box, picked by name (BOX_EDGES). The box is still standing round its own
+    middle here (not yet turned or moved), so the edge is the one whose middle is exactly where the name says: nothing
+    is guessed. The rounding can be as big as the two faces beside the edge allow, less a little that stays flat."""
+    from build123d import chamfer, fillet
+    sx, sy, sz = BOX_EDGES[s["edges"]]
+    bb = part.bounding_box()
+    w, d, h = bb.size.X, bb.size.Y, bb.size.Z
+    across = [v for v, along in ((w, sx == 0), (d, sy == 0), (h, sz == 0)) if not along]
+    most = min(across) - ONE_EDGE_KEEP_MM
+    if r > most:
+        if notes is not None:
+            notes.append(f"Box: its {s['edges']} edge is rounded by {max(most, 0):.1f} mm, the most that fits; {r:g} mm is more than the box allows.")
+        r = most
+    if r <= 0.05:
+        return part
+    want = ((bb.min.X + bb.max.X) / 2 + sx * w / 2, (bb.min.Y + bb.max.Y) / 2 + sy * d / 2, (bb.min.Z + bb.max.Z) / 2 + sz * h / 2)
+    edge = min(part.edges(), key=lambda e: math.dist(tuple(e.center()), want))
+    if len(part.edges()) != 12 or math.dist(tuple(edge.center()), want) > 1e-4:
+        if notes is not None:
+            notes.append(f"Box: I couldn't find its {s['edges']} edge, so it was left sharp.")
+        return part
+    try:
+        return chamfer([edge], length=r) if s.get("edge") == "bevel" else fillet([edge], r)
+    except Exception:                                       # noqa: BLE001 - left sharp, with a note
+        if notes is not None:
+            notes.append(f"Box: its {s['edges']} edge couldn't be rounded at that size, so it was left sharp.")
+        return part
 
 
 def fit_gap():
@@ -613,8 +790,8 @@ def combine(shapes, notes=None):
     if not solids:
         return None
     for s, hole in made:
-        if (s.get("hole") or s["shape"] == "screw") and s.get("only") is not None:
-            solids = [(t, p - hole if t.get("id") == s["only"] else p) for t, p in solids]
+        if (s.get("hole") or s["shape"] == "screw") and cuts_only(s) is not None:
+            solids = [(t, p - hole if _cuts(s, t) else p) for t, p in solids]
     for s, o in made:
         if s.get("overlap"):
             solids = [(t, _trim_exact(p, o)) for t, p in solids]
@@ -625,7 +802,7 @@ def combine(shapes, notes=None):
     for _, p in solids[1:]:
         result = result + p
     for s, p in made:
-        if (s.get("hole") or s["shape"] == "screw") and s.get("only") is None:
+        if (s.get("hole") or s["shape"] == "screw") and cuts_only(s) is None:
             result = result - p
     return result
 
@@ -664,24 +841,34 @@ def mesh_of(s, folder=None, notes=None, byid=None):
     return cad.to_manifold(shape_part(s, notes))
 
 
-def combine_meshes(shapes, folder=None, notes=None):
-    """The same as combine(), done shape by shape on meshes: for a board with your model on it, and for the rare
-    board whose exact result won't mesh into a sealed solid (two rounded shapes meeting at an awkward angle)."""
+def _kept_mesh(s, folder, notes, byid, kept):
+    """A shape's mesh, made once and kept (in `kept`, by the shape itself) when the colours need the very same mesh again."""
+    if kept is None:
+        return mesh_of(s, folder, notes, byid)
+    if id(s) not in kept:
+        kept[id(s)] = mesh_of(s, folder, notes, byid)
+    return kept[id(s)]
+
+
+def combine_meshes(shapes, folder=None, notes=None, kept=None):
+    """The same as combine(), done shape by shape on meshes: for a board with your model on it, for a board in more
+    than one colour (the colours are split along the very same meshes), and for the rare board whose exact result
+    won't mesh into a sealed solid (two rounded shapes meeting at an awkward angle)."""
     import manifold3d
     byid = {t.get("id"): t for t in shapes if t.get("id") is not None}
-    made = _made([s for s in shapes if s["shape"] != "split"], lambda s: mesh_of(s, folder, notes, byid), notes)
+    made = _made([s for s in shapes if s["shape"] != "split"], lambda s: _kept_mesh(s, folder, notes, byid, kept), notes)
     solids = [(s, p) for s, p in made if _is_solid(s)]
     if not solids:
         return None
     for s, hole in made:
-        if (s.get("hole") or s["shape"] == "screw") and s.get("only") is not None:
-            solids = [(t, p - hole if t.get("id") == s["only"] else p) for t, p in solids]
+        if (s.get("hole") or s["shape"] == "screw") and cuts_only(s) is not None:
+            solids = [(t, p - hole if _cuts(s, t) else p) for t, p in solids]
     for s, o in made:
         if s.get("overlap"):
             solids = [(t, _trim_mesh(p, o)) for t, p in solids]
     parts = [p for _, p in solids]
     out = manifold3d.Manifold.batch_boolean(parts, manifold3d.OpType.Add) if len(parts) > 1 else parts[0]
-    holes = [p for s, p in made if (s.get("hole") or s["shape"] == "screw") and s.get("only") is None]
+    holes = [p for s, p in made if (s.get("hole") or s["shape"] == "screw") and cuts_only(s) is None]
     if holes:
         out = out - (manifold3d.Manifold.batch_boolean(holes, manifold3d.OpType.Add) if len(holes) > 1 else holes[0])
     return out
@@ -692,17 +879,126 @@ def M_add(parts):
     return manifold3d.Manifold.batch_boolean(parts, manifold3d.OpType.Add) if len(parts) > 1 else parts[0]
 
 
-def make_group(shapes, folder=None, notes=None):
+# ----------------------------------------------------------------------------
+# Colours: each solid shape prints in a filament (1 to 4); the finished part is split into one body per colour
+# ----------------------------------------------------------------------------
+def slot_of(s) -> int:
+    """The filament number a shape prints in: 1 unless it says another (1 to COLOURS)."""
+    try:
+        return min(COLOURS, max(1, int(s.get("colour") or 1)))
+    except (TypeError, ValueError):
+        return 1
+
+
+def colour_regions(shapes, folder=None, kept=None, byid=None):
+    """Which colour has the say where: {filament number: the space it owns}. The shapes are taken in board order, and
+    each one takes its own space away from every other colour, so where two colours overlap the later shape wins."""
+    if byid is None:
+        byid = {t.get("id"): t for t in shapes if t.get("id") is not None}
+    regions = {}
+    for s in shapes:
+        if not _is_solid(s):
+            continue
+        try:
+            m = _kept_mesh(s, folder, None, byid, kept)
+        except Exception:                                   # noqa: BLE001 - it was left out of the build too (with a note)
+            continue
+        if m is None or m.is_empty():
+            continue
+        slot = slot_of(s)
+        for other in list(regions):
+            if other != slot:
+                regions[other] = regions[other] - m
+        regions[slot] = regions[slot] + m if slot in regions else m
+    return regions
+
+
+def colour_bodies(mesh, regions, move=None):
+    """A finished part as one sealed body per colour: [(filament number, solid)], lowest number first. Every colour but
+    the lowest keeps the part's material inside its own space; the lowest takes everything that is left, so the bodies
+    never overlap and leave no gap. `move` puts the spaces where the part has been moved to (a top half turned over)."""
+    slots = sorted(regions)
+    if len(slots) < 2:
+        return [(slots[0] if slots else 1, mesh)]
+    out, taken = [], []
+    for slot in slots[1:]:
+        space = regions[slot] if move is None else regions[slot].transform(move)
+        body = mesh ^ space
+        if not body.is_empty() and body.volume() > 1e-6:
+            out.append((slot, body))
+            taken.append(space)
+    rest = mesh - M_add(taken) if taken else mesh
+    if not rest.is_empty() and rest.volume() > 1e-6:
+        out.append((slots[0], rest))
+    return sorted(out, key=lambda pair: pair[0])
+
+
+def thin_colour_area(body, limit=THIN_COLOUR_MM, most=20000):
+    """How much of a colour body's skin (mm2) has less than `limit` mm of that colour behind it, counting only places
+    where the far side runs alongside (a skin or a sheet), not the sharp edge every wedge and cone has."""
+    import trimesh
+    from . import repair
+    v, f = repair.from_manifold(body)
+    if len(f) == 0:
+        return 0.0
+    mesh = trimesh.Trimesh(v, f, process=False)
+    area = float(mesh.area)
+    count = int(min(most, max(3000, area)))
+    pts, fi = trimesh.sample.sample_surface(mesh, count, seed=1)
+    nrm = mesh.face_normals[fi]
+    where, ray, tri = mesh.ray.intersects_location(pts - nrm * 1e-3, -nrm, multiple_hits=False)
+    if not len(ray):
+        return 0.0
+    far = np.linalg.norm(where - pts[ray], axis=1)
+    alongside = np.einsum("ij,ij->i", mesh.face_normals[tri], nrm[ray]) < -0.85
+    thin = int(np.count_nonzero((far < limit) & alongside))
+    return area * thin / count if thin >= 3 else 0.0
+
+
+def colour_checks(coloured):
+    """The Check step's line about colours: how many, and a warning about crumbs and thin bits of colour (the slivers
+    overlaps leave behind). `coloured` is [(part name, [(filament number, solid)])]."""
+    from . import checks
+    slots = sorted({slot for _, bodies in coloured for slot, _ in bodies})
+    names = " and ".join([", ".join(str(n) for n in slots[:-1]), str(slots[-1])]) if len(slots) > 1 else str(slots[0])
+    crumbs, thin = set(), set()
+    for _, bodies in coloured:
+        for slot, body in bodies:
+            try:
+                if any(1e-6 < bit.volume() < CRUMB_MM3 for bit in body.decompose()):
+                    crumbs.add(slot)
+                if thin_colour_area(body) > THIN_COLOUR_MM2:
+                    thin.add(slot)
+            except Exception:                               # noqa: BLE001 - a check must never stop the build
+                continue
+    says = f"It prints in {len(slots)} colours (filaments {names}). The colour file has each one on its own filament number."
+    if not crumbs and not thin:
+        return [checks._item("pass", "Colours", says)]
+    which = lambda found: "filament " + " and ".join(str(n) for n in sorted(found))      # noqa: E731
+    more = []
+    if crumbs:
+        more.append(f"There is a tiny loose bit of {which(crumbs)} (smaller than {CRUMB_MM3:g} mm³), left where two colours overlap.")
+    if thin:
+        more.append(f"Some of {which(thin)} is thinner than {THIN_COLOUR_MM:g} mm, which is too thin to print cleanly or to show.")
+    return [checks._item("warn", "Colours", says + " " + " ".join(more) + " If you didn't mean it, move or resize the shapes so the "
+                         "colours overlap by more, or don't touch at all.")]
+
+
+def make_group(shapes, folder=None, notes=None, kept=None):
     """Some solid shapes with every hole cut out of them: (exact CAD result or None, sealed mesh or None).
-    A board with your model on it is joined on meshes (a model has no exact CAD form)."""
+    A board with your model on it is joined on meshes (a model has no exact CAD form). So is a board in more than one
+    colour (`kept` is given then): each shape is meshed once, and the colours are split along those same meshes, so
+    no paper-thin scraps of the wrong colour are left on curved faces. Its exact CAD result is still made, for STEP."""
     from . import cad
     if not any(_is_solid(s) for s in shapes):
         return None, None
     if any(needs_mesh(s) for s in shapes):
-        return None, combine_meshes(shapes, folder, notes)
+        return None, combine_meshes(shapes, folder, notes, kept)
     exact = combine(shapes, notes)
     if exact is None:                                     # every solid shape on it couldn't be made (each has a note)
         return None, None
+    if kept is not None:
+        return exact, combine_meshes(shapes, folder, None, kept)
     try:
         return exact, cad.to_manifold(exact)
     except (ValueError, AttributeError):
@@ -716,12 +1012,15 @@ def describe(s) -> str:
         more.append("left out for now")
     if s.get("overlap"):
         more.append("keeps only the overlap")
-    if s.get("only") is not None and s.get("hole"):
-        more.append("cuts one shape")
+    if cuts_only(s) is not None and s.get("hole"):
+        more.append("cuts one shape" if len(cuts_only(s)) == 1 else f"cuts {len(cuts_only(s))} chosen shapes")
     rp = s.get("repeat")
     if rp:
         n = int(rp.get("n") or 1) * (int(rp.get("m") or 1) if rp.get("kind") == "grid" else 1)
-        more.append(f"{n} copies in a {rp.get('kind')}")
+        if rp.get("kind") == "path" and float(rp.get("gap") or 0) > 0:
+            more.append(f"a copy every {float(rp['gap']):g} mm along a drawing")
+        else:
+            more.append(f"{n} copies along a drawing" if rp.get("kind") == "path" else f"{n} copies in a {rp.get('kind')}")
     if s.get("tilt") and any(float(v) for v in s["tilt"]):
         more.append("tipped")
     if s.get("flip"):
@@ -734,6 +1033,8 @@ def describe(s) -> str:
         more.append("turns" if s["moves"]["kind"] == "turn" else "slides")
     if s["shape"] == "split" and s.get("lip"):
         more.append("with a lip and groove")
+    if _is_solid(s) and slot_of(s) > 1:
+        more.append(f"colour {slot_of(s)}")
     return words + (f" ({', '.join(more)})" if more else "")
 
 
@@ -760,7 +1061,7 @@ def _describe(s) -> str:
         return f"Screw hole, {s.get('screw') or 'M3'} {cad_extras.HEAD_WORDS.get(s.get('head') or 'plain')}, {h:g} mm deep"
     if s["shape"] == "thread":
         return (f"Thread{' (threaded hole)' if s.get('hole') else ' (separate part)' if s.get('apart') else ''}, {w:g} mm across, "
-                f"{float(s.get('pitch') or 3):g} mm a turn, {h:g} mm long")
+                f"{float(s.get('pitch') or 3):g} mm a turn, {h:g} mm long{', left-handed' if s.get('hand') == 'left' else ''}")
     if s["shape"] == "picture":
         return f"Picture '{s.get('picture') or '?'}'{' (cut in)' if s.get('hole') else ''}, {w:g} mm across, {h:g} mm thick"
     if s["shape"] == "ball":
@@ -807,8 +1108,9 @@ def stand_shapes(model_value, model_size, name, folder=None):
     ]
 
 
-def wiggle_checks(shapes, pieces, folder=None, found=None):
-    """'Wiggle it': for each joint's moving part, how far it really turns or slides, and whether it would print stuck."""
+def wiggle_checks(shapes, pieces, folder=None, found=None, moving_ids=None):
+    """'Wiggle it': for each joint's moving part, how far it really turns or slides, and whether it would print stuck.
+    `moving_ids` (a set) is given the place in `pieces` of every piece that is a joint's moving part."""
     from . import cad_fits, checks
     out = []
     groups = {}
@@ -823,6 +1125,8 @@ def wiggle_checks(shapes, pieces, folder=None, found=None):
             mark = manifold3d.Manifold.batch_boolean(marks, manifold3d.OpType.Add) if len(marks) > 1 else marks[0]
             moving = [p for p in pieces if (p ^ mark).volume() > 0.5 * p.volume()]      # mostly made of the moving shapes
             fixed = [p for p in pieces if not any(p is q for q in moving)]
+            if moving_ids is not None:
+                moving_ids.update(i for i, p in enumerate(pieces) if any(p is q for q in moving))
             if not moving or not fixed:
                 continue
             mv = manifold3d.Manifold.batch_boolean(moving, manifold3d.OpType.Add) if len(moving) > 1 else moving[0]
@@ -833,6 +1137,149 @@ def wiggle_checks(shapes, pieces, folder=None, found=None):
         if found is not None:                               # the page wiggles it on the board within this range
             found[cad_fits.moves_key(moves)] = {"lo": got["lo"], "hi": got["hi"], "stuck": got["stuck"], "text": got["text"]}
     return out
+
+
+# ----------------------------------------------------------------------------
+# Do the separate parts fit together? Judged where they stand on the board, put together (not laid out to print)
+# ----------------------------------------------------------------------------
+def _room(a, b, way, rest, reach=FIT_REACH_MM):
+    """How far part b can be pushed along `way` before it runs into part a, in mm (None: nothing stops it within reach)."""
+    import manifold3d
+    way = np.asarray(way, dtype=float)
+    hits = lambda t: (a ^ b.translate(tuple(way * t))).volume() > rest + FIT_TOUCH_MM3      # noqa: E731
+    swept = manifold3d.Manifold.batch_hull([b, b.translate(tuple(way * reach))])
+    if (a ^ swept).volume() <= rest + FIT_TOUCH_MM3:
+        return None                                         # nothing of a lies anywhere along the way
+    free = 0.0
+    for t in (0.05, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0):
+        if t > reach + 1e-9:
+            break
+        if hits(t):
+            lo, hi = free, t
+            for _ in range(5):                              # closer in, to about a hundredth of a millimetre
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if hits(mid) else (mid, hi)
+            return hi
+        free = t
+    return None
+
+
+def fit_between(a, b, fit):
+    """How two parts go together where they stand: None if they don't hold each other at all, or
+    {kind: clash | tight | fits | loose, overlap (mm3), deep (mm, a clash), at (the middle of a clash), gap (mm each
+    side), ways (which ways it is held: x, y, z)}. A part is held along a line when the other part stops it both ways
+    within a few millimetres; the room it has there, halved, is the gap each side."""
+    import manifold3d
+    fit = max(0.05, float(fit))
+    bb = b.bounding_box()
+    r = FIT_REACH_MM + 1.0
+    near = a ^ manifold3d.Manifold.cube((bb[3] - bb[0] + 2 * r, bb[4] - bb[1] + 2 * r, bb[5] - bb[2] + 2 * r)).translate((bb[0] - r, bb[1] - r, bb[2] - r))
+    if near.is_empty():
+        return None
+    shared = near ^ b
+    overlap = shared.volume() if not shared.is_empty() else 0.0
+    if overlap > FIT_CLASH_MM3:
+        sb = shared.bounding_box()
+        skin = shared.surface_area()
+        return {"kind": "clash", "overlap": overlap, "deep": 2 * overlap / skin if skin > 1e-9 else 0.0,
+                "at": [(sb[0] + sb[3]) / 2, (sb[1] + sb[4]) / 2, (sb[2] + sb[5]) / 2]}
+    if near.min_gap(b, FIT_FAR_MM) >= FIT_FAR_MM - 1e-6:
+        return None                                         # nowhere near each other
+    held = {}
+    for axis, way in (("x", (1, 0, 0)), ("y", (0, 1, 0)), ("z", (0, 0, 1))):
+        one = _room(near, b, way, overlap)
+        if one is None:
+            continue
+        other = _room(near, b, tuple(-v for v in way), overlap)
+        if other is not None and (one + other) / 2 <= FIT_FAR_MM:
+            held[axis] = (one + other) / 2
+    if not held:
+        return None                                         # it only rests on it or stands beside it: nothing to fit
+    least, most = min(held.values()), max(held.values())
+    kind = "tight" if least < fit / 2 - 0.02 else "loose" if most > 3 * fit + 0.02 else "fits"
+    ways = [k for k, v in held.items() if (v > 3 * fit + 0.02 if kind == "loose" else True)]
+    return {"kind": kind, "overlap": overlap, "gap": most if kind == "loose" else least, "ways": ways}
+
+
+WAY_WORDS = {"x": "side to side", "y": "front to back", "z": "up and down"}
+
+
+def _where_words(at):
+    x, y, z = at
+    across = "" if abs(x) < 1 else f"{abs(x):.0f} mm {'right' if x > 0 else 'left'} of the middle of the bed"
+    back = "" if abs(y) < 1 else f"{abs(y):.0f} mm {'behind' if y > 0 else 'in front of'} it" if across else \
+        f"{abs(y):.0f} mm {'behind' if y > 0 else 'in front of'} the middle of the bed"
+    spot = ", ".join(w for w in (across, back) if w) or "at the middle of the bed"
+    return f"{spot}, {max(z, 0):.0f} mm up"
+
+
+def fit_words(first, second, got, fit):
+    """One pair's result in plain words: (level, sentence)."""
+    First = first[0].upper() + first[1:]
+    if got["kind"] == "clash":
+        deep = f" (about {got['deep']:.2g} mm too deep)" if got["deep"] >= 0.05 else ""
+        return "warn", (f"{First} and {second} run into each other where they stand: they share about {got['overlap']:.0f} mm³"
+                        f"{deep}, {_where_words(got['at'])}. "
+                        "They can't be pushed together like this. Make the hole a little bigger or the part a little smaller "
+                        "(on a hole, “Leave room to fit” does it for you).")
+    ways = " and ".join(WAY_WORDS[w] for w in got["ways"])
+    if got["kind"] == "fits":
+        return "pass", (f"{First} and {second} fit together: about {got['gap']:.2f} mm of room each side ({ways}). "
+                        f"Your printer's push fit is {fit:g} mm.")
+    if got["kind"] == "tight":
+        room = "no room at all" if got["gap"] < 0.02 else f"only about {got['gap']:.2f} mm of room each side"
+        return "warn", (f"{First} and {second} are a tight squeeze: {room} ({ways}), and your printer's push fit is {fit:g} mm. "
+                        "They may not go together without sanding. On a hole, “Leave room to fit” leaves the right gap.")
+    return "warn", (f"{First} and {second} are loose: about {got['gap']:.1f} mm of room each side ({ways}), much more than your "
+                    f"printer's push fit of {fit:g} mm, so it will rattle or fall out. That's fine if it is meant to drop in freely; "
+                    "if it should hold, make the hole smaller or the part bigger.")
+
+
+def fit_checks(pieces, joined_count, skip=(), fit=None):
+    """The Check step's line about separate parts: for every pair of parts that hold each other where they stand on the
+    board (one of them a separate part), whether they run into each other, fit, or are loose. Parts that don't hold each
+    other get no line. `skip` is the places in `pieces` of parts left out: a joint's moving part (Wiggle it looks at
+    those) and a top half that a cutting line has moved aside."""
+    from . import checks
+    if len(pieces) < 2 or len(pieces) - joined_count < 1:
+        return []
+    fit = fit_gap() if fit is None else float(fit)
+    names = []
+    for i in range(len(pieces)):
+        if i < joined_count:
+            names.append("the main part" if joined_count == 1 else f"main piece {i + 1}")
+        else:
+            names.append(f"separate part {i - joined_count + 1}")
+    boxes = [p.bounding_box() for p in pieces]
+    found, looked, left = [], 0, 0
+    for j in range(joined_count, len(pieces)):
+        for i in range(j):
+            if i in skip or j in skip:
+                continue
+            a, b = boxes[i], boxes[j]
+            if any(a[k] > b[k + 3] + FIT_FAR_MM or b[k] > a[k + 3] + FIT_FAR_MM for k in range(3)):
+                continue
+            if looked >= FIT_MOST_PAIRS:
+                left += 1
+                continue
+            looked += 1
+            try:
+                got = fit_between(pieces[i], pieces[j], fit)
+            except Exception:                               # noqa: BLE001 - a check must never stop the build
+                continue
+            if got:
+                found.append(fit_words(names[j], names[i], got, fit) if i < joined_count else fit_words(names[i], names[j], got, fit))
+    if not found:
+        return []
+    more = [f"{left} more pair{'s' if left != 1 else ''} of parts close to each other {'were' if left != 1 else 'was'} not looked at."] if left else []
+    title = "Do the parts fit together?"
+    if len(found) == 1:
+        return [checks._item(found[0][0], title, found[0][1], more)]
+    bad = [text for level, text in found if level == "warn"]
+    good = [text for level, text in found if level != "warn"]
+    says = (f"{len(bad)} of the {len(found)} pairs of parts that go together need a look." if bad else
+            f"All {len(found)} pairs of parts that go together fit.")
+    return [checks._item("warn" if bad else "pass", title, says, bad + good + more)]
 
 
 def checks_for(result, resolved, pieces, shapes):
@@ -891,17 +1338,19 @@ def build(resolved, part, folder, progress=lambda m: None, write_files=True) -> 
                                "Every shape is a hole, so there is nothing to print yet. Make one of them Solid.")
         return result
     groups = []                                    # (file name, exact or None, mesh) for the joined part, then each separate one
+    moved = {}                                     # where a cutting line put the top half (the colours follow it)
+    kept = {} if len({slot_of(s) for s in together + apart}) > 1 else None      # more than one colour: each shape's mesh, kept
     try:
         if together:
-            groups.append((part["id"], *make_group(together + holes, folder, result["notes"])))
+            groups.append((part["id"], *make_group(together + holes, folder, result["notes"], kept)))
             if splits and groups[0][2] is not None:
-                groups[0:1] = cut_in_two(groups[0], splits[0], result["notes"])
+                groups[0:1] = cut_in_two(groups[0], splits[0], result["notes"], moved)
                 if len(splits) > 1:
                     result["notes"].append("Only the first cutting line is used; take the others away.")
         apart_exact = None
         if apart:                          # separate shapes that touch make one part (a lid and its lip); each part its own file
             mine = [h for h in holes if not h.get("fit")]           # a hole left room to fit is for a separate part to go in
-            apart_exact, apart_mesh = make_group(apart + mine, folder, result["notes"])
+            apart_exact, apart_mesh = make_group(apart + mine, folder, result["notes"], kept)
             if apart_mesh is not None:
                 bits = [b for b in apart_mesh.decompose() if b.volume() > 1e-3]
                 bits.sort(key=lambda b: (round(b.bounding_box()[0], 1), b.bounding_box()[1]))
@@ -911,9 +1360,12 @@ def build(resolved, part, folder, progress=lambda m: None, write_files=True) -> 
         result["notes"].append(str(e))
         return result
     joined_pieces = []
+    top_from = None                                # where the top half's pieces start (a cutting line moved them aside)
     n_joined = (2 if splits and len(groups) > 1 and groups[1][0].endswith("_top") else 1) if together else 0
     for g in groups[:n_joined]:
         if g[2] is not None:
+            if g[0].endswith("_top"):
+                top_from = len(joined_pieces)
             joined_pieces += [p for p in sorted(g[2].decompose(), key=lambda p: -p.volume()) if p.volume() > 1e-3]
     apart_pieces = [g[2] for g in groups[n_joined:] if g[2] is not None and g[2].volume() > 1e-3]
     pieces = joined_pieces + apart_pieces
@@ -936,14 +1388,46 @@ def build(resolved, part, folder, progress=lambda m: None, write_files=True) -> 
     })
     result["checklist"] = checks_for(result, resolved, pieces, shapes)
     result["wiggles"] = {}
-    result["checklist"] += wiggle_checks(shapes, pieces, folder, result["wiggles"])
+    moving = set()
+    result["checklist"] += wiggle_checks(shapes, pieces, folder, result["wiggles"], moving)
+    if apart_pieces:                               # do the separate parts fit, where they stand put together?
+        try:
+            aside = set(range(top_from, len(joined_pieces))) if top_from is not None else set()
+            result["checklist"] += fit_checks(pieces, len(joined_pieces), moving | aside)
+        except Exception:                                   # noqa: BLE001 - a check must never stop the build
+            pass
+    # colours: only when the solid shapes ask for more than one is anything new made (one colour = exactly as before)
+    coloured = []                                  # [(file name, [(filament number, solid)])], a part at a time
+    if kept is not None:
+        progress("Splitting it into its colours…")
+        try:
+            byid = {t.get("id"): t for t in shapes if t.get("id") is not None}
+            spaces = (colour_regions(together, folder, kept, byid), colour_regions(apart, folder, kept, byid))
+            for n, (name, _, meshed) in enumerate(groups):
+                if meshed is not None and not meshed.is_empty() and meshed.volume() > 1e-3:
+                    coloured.append((name, colour_bodies(meshed, spaces[0 if n < n_joined else 1],
+                                                         moved.get("top") if name.endswith("_top") else None)))
+        except Exception:                                   # noqa: BLE001 - the plain files are still made
+            coloured = []
+            result["notes"].append("The colours couldn't be split this time, so it is saved in one colour. Tell Claude: this is a fault in the tool.")
+        if len({slot for _, bodies in coloured for slot, _ in bodies}) < 2:
+            coloured = []                          # (a second colour that is wholly covered or cut away: one colour after all)
+    if coloured:
+        from . import colors
+        cv, cf, which = colors.merged_by_slot([pair for _, bodies in coloured for pair in bodies])
+        result["colour_parts"] = coloured
+        result["colour_slots"] = sorted({slot for _, bodies in coloured for slot, _ in bodies})
+        result["colour_mesh"] = {"verts": cv, "faces": cf, "owner": which}        # each point's filament number, less one
+        result["checklist"] += colour_checks(coloured)
+        result["notes"].append("Where two colours overlap, the shape later in the steps wins the overlap.")
     if write_files:
         import trimesh
         from build123d import export_step
         out = folder / "output"
         out.mkdir(parents=True, exist_ok=True)
         for old in list(out.glob(f"{part['id']}_part*.stl")) + list(out.glob(f"{part['id']}_part*.step")) + \
-                [out / f"{part['id']}.stl", out / f"{part['id']}.step", out / f"{part['id']}_top.stl", out / f"{part['id']}_top.step"]:
+                [out / f"{part['id']}.stl", out / f"{part['id']}.step", out / f"{part['id']}_top.stl", out / f"{part['id']}_top.step",
+                 out / f"{part['id']}_colours.3mf"]:
             old.unlink(missing_ok=True)                # an earlier build's files, so none are left over
         for name, exact, meshed in groups:
             if meshed is None or meshed.is_empty():
@@ -976,6 +1460,21 @@ def build(resolved, part, folder, progress=lambda m: None, write_files=True) -> 
             result["outputs"].update(print=one)
             result["notes"].append(f"It moves, so print {one.name}: every part in place, in one file (if your slicer splits it into "
                                    "objects, don't let it arrange them).")
+        if coloured:                                   # the same parts for a colour printer: every colour on its filament number
+            from . import colors, threemf
+            in_one = any(s.get("moves") for s in shapes) and len(pieces) > 1
+            if in_one:                                 # it prints in place: one object, everything where it is
+                down = -min(b.bounding_box()[2] for _, bodies in coloured for _, b in bodies)
+                items = [{"name": part["id"], "colored": [(slot, b.translate((0.0, 0.0, down))) for _, bodies in coloured for slot, b in bodies]}]
+            else:
+                items = []
+                for name, bodies in coloured:
+                    down = 0.0 if name == part["id"] or name.endswith("_top") else -min(b.bounding_box()[2] for _, b in bodies)
+                    items.append({"name": name, "colored": [(slot, b.translate((0.0, 0.0, down))) for slot, b in bodies]})
+            file3mf = threemf.write(out / f"{part['id']}_colours.3mf", colors.objects_for_3mf(items), resolved["printer"]["bed"], title=part["id"])
+            result["outputs"]["3mf"] = file3mf
+            if part.get("sets"):
+                result["notes"].append("The colour file is for the size set shown; the other size sets are saved in one colour.")
         for old in out.glob(f"{part['id']}_size_*.stl"):
             old.unlink(missing_ok=True)
         if part.get("sets"):                             # every other size set, in its own file
@@ -992,9 +1491,10 @@ def build(resolved, part, folder, progress=lambda m: None, write_files=True) -> 
     return result
 
 
-def cut_in_two(group, line, notes=None):
+def cut_in_two(group, line, notes=None, moved=None):
     """The joined part cut in two by a cutting line: [(bottom), (top)] groups, the top turned over so its cut face sits
-    on the bed (when the line is level), each its own print file."""
+    on the bed (when the line is level), each its own print file. `moved` (a dict) is given 'top': the move that took
+    the top half from where it was on the board to where it is saved (3 rows of 4 numbers)."""
     import manifold3d
     from build123d import Keep, Plane, Pos, Rot, split
     name, exact, mesh = group
@@ -1028,17 +1528,22 @@ def cut_in_two(group, line, notes=None):
     if level:                                              # turn the top over: its flat cut face goes on the bed
         zc = off
         top_m = top_m.rotate((180.0, 0.0, 0.0)).translate((0.0, 0.0, 0.0))
-        top_m = top_m.translate((0.0, 0.0, -top_m.bounding_box()[2]))
+        lift = -top_m.bounding_box()[2]
+        top_m = top_m.translate((0.0, 0.0, lift))
         if top_x is not None:
             top_x = Rot(180, 0, 0) * top_x
             top_x = Pos(0, 0, -top_x.bounding_box().min.Z) * top_x
         del zc
     else:
-        top_m = top_m.translate((0.0, 0.0, -top_m.bounding_box()[2]))
+        lift = -top_m.bounding_box()[2]
+        top_m = top_m.translate((0.0, 0.0, lift))
     # side by side, so the two parts don't sit on top of each other
     bb, tb = bottom_m.bounding_box(), top_m.bounding_box()
     shift = (bb[3] - tb[0]) + 8.0
     top_m = top_m.translate((shift, 0.0, 0.0))
+    if moved is not None:
+        flip = -1.0 if level else 1.0                      # turned over round the left-right line: y and z change sign
+        moved["top"] = np.array([[1.0, 0.0, 0.0, shift], [0.0, flip, 0.0, 0.0], [0.0, 0.0, flip, lift]])
     if top_x is not None:
         top_x = Pos(shift, 0, 0) * top_x
     if notes is not None:

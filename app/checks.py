@@ -53,26 +53,35 @@ def _outline(pts):
 
 
 def smallest_circle(points):
-    """Radius of the smallest circle that holds every one of these flat (2D) points. Exact."""
+    """Radius of the smallest circle that holds every one of these flat (2D) points. Exact. (Plain Python numbers in the
+    loops: numpy's per-call cost made this the slowest part of a build's checks.)"""
+    from math import hypot
     pts = np.asarray(points, dtype=float)
-    if len(pts) > 3:
-        pts = _outline(pts)                                 # only the outline matters
-    pts = pts[np.random.default_rng(0).permutation(len(pts))]
-    c, r = pts[0], 0.0
-    for i in range(len(pts)):
-        if np.linalg.norm(pts[i] - c) <= r + 1e-9:
+    if len(pts) > 2000:
+        pts = _outline(pts)                                 # only the outline matters (worth finding for many points)
+    P = pts[np.random.default_rng(0).permutation(len(pts))].tolist()
+    cx, cy, r = P[0][0], P[0][1], 0.0
+    for i in range(len(P)):
+        ix, iy = P[i]
+        if hypot(ix - cx, iy - cy) <= r + 1e-9:
             continue
-        c, r = pts[i], 0.0
+        cx, cy, r = ix, iy, 0.0
         for j in range(i):
-            if np.linalg.norm(pts[j] - c) <= r + 1e-9:
+            jx, jy = P[j]
+            if hypot(jx - cx, jy - cy) <= r + 1e-9:
                 continue
-            c, r = (pts[i] + pts[j]) / 2, float(np.linalg.norm(pts[i] - pts[j]) / 2)
+            cx, cy, r = (ix + jx) / 2, (iy + jy) / 2, hypot(ix - jx, iy - jy) / 2
             for k in range(j):
-                if np.linalg.norm(pts[k] - c) <= r + 1e-9:
+                kx, ky = P[k]
+                if hypot(kx - cx, ky - cy) <= r + 1e-9:
                     continue
-                found = _circle_through(pts[i], pts[j], pts[k])
-                if found is not None:
-                    c, r = found
+                d = 2 * (ix * (jy - ky) + jx * (ky - iy) + kx * (iy - jy))
+                if abs(d) < 1e-12:
+                    continue
+                a2, b2, c2 = ix * ix + iy * iy, jx * jx + jy * jy, kx * kx + ky * ky
+                cx = (a2 * (jy - ky) + b2 * (ky - iy) + c2 * (iy - jy)) / d
+                cy = (a2 * (kx - jx) + b2 * (ix - kx) + c2 * (jx - ix)) / d
+                r = hypot(ix - cx, iy - cy)
     return float(r)
 
 
@@ -114,11 +123,11 @@ def fits_cylinder(points, across=SMALL_ACROSS, deep=SMALL_DEEP):
             return None
         # a quick upper estimate of each direction's width, to pick the few worth measuring exactly
         rough = []
-        for i in short:
-            a = dirs[i]
-            flat = pts - np.outer(pts @ a, a)
-            mid = (flat.max(axis=0) + flat.min(axis=0)) / 2
-            rough.append(float(np.linalg.norm(flat - mid, axis=1).max()))
+        for c in range(0, len(short), 128):                  # (many directions at once)
+            A = dirs[short[c:c + 128]]                      # k x 3
+            flat = pts[None, :, :] - (pts @ A.T).T[:, :, None] * A[:, None, :]     # k x n x 3
+            mid = (flat.max(axis=1) + flat.min(axis=1)) / 2
+            rough.extend(np.sqrt(((flat - mid[:, None, :]) ** 2).sum(axis=2)).max(axis=1).tolist())
         found = None
         for k in np.argsort(rough)[:keep]:
             i = short[k]
@@ -170,7 +179,8 @@ def _plural(n, word, many=None):
 
 
 def _joint_name(j):
-    return f"automatic joint {j['number']}" if j.get("auto") else f"'{j['id']}'"
+    name = (f"the {j['label'].lower()} joint" if j.get("label") else f"automatic joint {j['number']}") if j.get("auto") else f"'{j['id']}'"
+    return f"{name} ({j['belt']} edge)" if j.get("belt") else name
 
 
 def run(result, resolved, pieces, groups) -> list:
@@ -234,7 +244,7 @@ def run(result, resolved, pieces, groups) -> list:
             need = j["ball_d"] + 2 * j["clearance"] + 2 * MIN_WALL_MM
             if j.get("snap") and j.get("groove"):
                 continue                                     # a grooved snap socket is sized to fit, or it warned already
-            if j.get("type") == "hinge":                     # a hinge refuses a limb too slim for its knuckles
+            if j.get("type") in ("hinge", "spring", "bobble"):   # these measure their own room and refuse a body too slim
                 continue
             if j.get("type") == "flexi":                     # a flexi joint measures its own hood walls and roof
                 if j.get("roof", 9) < 1.2 - 0.05:
@@ -337,6 +347,8 @@ def _overhangs(built, separate, bridge):
             continue
         if j.get("type") == "hinge":                         # its slot's roof only spans the middle knuckle; told about below
             continue
+        if j.get("type") in ("spring", "bobble"):            # upright slots, or a 45-degree cone: nothing overhangs
+            continue
         if j.get("snap"):
             socket, ball = (j.get("parts") or [None, None])
             s_name = f"part {socket + 1}" if socket is not None else "the socket part"
@@ -361,7 +373,7 @@ def _overhangs(built, separate, bridge):
         details.append(f"{names}: the flat roof over {'each' if len(wide) > 1 else 'its'} flexi hood is a bridge up to "
                        f"{max(j['roof_span'] for j in wide):.0f} mm wide at its front edge (your printer's bridge setting is {bridge:g} mm). "
                        "Flexi critters print like this with the cooling fan on; if a roof sags onto its tongue, choose a Loose fit or a smaller bend.")
-    captive = sum(1 for j in built if not j.get("snap") and j.get("type") not in ("flexi", "hinge"))
+    captive = sum(1 for j in built if not j.get("snap") and j.get("type") not in ("flexi", "hinge", "spring", "bobble"))
     hinged = sum(1 for j in built if j.get("type") == "hinge")
     always = (f" Every printed-in-place ball also starts one layer above its socket floor with nothing under it; that is normal for these joints, "
               f"and the calibration strip tells you whether your printer copes." if captive else "")
